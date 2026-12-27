@@ -37,10 +37,13 @@ async function turn(p) { // one tap-through turn, if it is this page's turn
   const icons = await one.evaluate(async () => { // the Home Screen icon exists, is the right size and has no see-through parts (iPhones turn those black)
     const im = new Image(); im.src = document.querySelector('[rel=apple-touch-icon]').href; await im.decode(); const c = Object.assign(document.createElement('canvas'), {width: im.width, height: im.height}), x = c.getContext('2d'); x.drawImage(im, 0, 0); return [im.width, im.height, x.getImageData(0, 0, im.width, im.height).data.every((v, i) => i % 4 < 3 || v === 255)]; });
   A.deepEqual(icons, [180, 180, true]); console.log('ok home screen icon');
-  A.ok(await one.locator('#target').isVisible() && await one.locator('#strict').isVisible(), 'settings are in plain sight');
-  await one.click('#local summary'); await one.screenshot({path: 'shot-open.png', fullPage: true});
+  A.ok(await one.locator('#count').isVisible() && await one.locator('#strict').isVisible(), 'settings are in plain sight');
+  A.equal(await one.inputValue('#count'), '200'); await one.locator('#byRounds').check(); A.equal(await one.inputValue('#count'), '5');
+  await one.fill('#count', '7'); await one.locator('#byPoints').check(); await one.fill('#count', ''); await one.locator('#strict').focus(); A.equal(await one.inputValue('#count'), '200', 'blank goes back to the default');
+  await one.fill('#count', '1234'); await one.reload(); A.equal(await one.inputValue('#count'), '1234', 'remembered'); await one.locator('#byRounds').check(); A.equal(await one.inputValue('#count'), '7'); await one.screenshot({path: 'shot-rounds.png', fullPage: true}); await one.click('#local summary');
+  A.equal(await one.locator('#names input').count(), 1); A.match(await one.locator('#names').innerText(), /Player 1 \(you\)/); A.equal(await one.inputValue('#bots'), '2'); await one.screenshot({path: 'shot-open.png', fullPage: true}); await one.click('#addName');
   A.equal(await one.inputValue('#bots'), '1'); await one.click('#addName'); A.equal(await one.inputValue('#bots'), '0'); await one.selectOption('#bots', '2'); await one.click('[data-drop="2"]'); A.equal(await one.inputValue('#bots'), '2', 'a chosen number is kept'); await one.selectOption('#bots', '1');
-  await one.fill('#n0', '<b>Ana'); await one.fill('#n1', 'Ben'); await one.click('#startL');
+  await one.fill('#n0', '<b>Ana'); await one.fill('#n1', 'Ben'); await one.click('#startL'); await one.click('#bscore'); A.match(await one.locator('#sg').innerText(), /Round 1 of 7/); await one.locator('#scores [data-close]').click();
   await one.waitForSelector('#reveal', {timeout: 15000});
   A.equal(await one.locator('.hand').count(), 0, 'hand hidden before the tap');
   await one.screenshot({path: 'shot-pass.png'});

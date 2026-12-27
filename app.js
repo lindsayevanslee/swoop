@@ -115,6 +115,7 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 function showScores() {
   const s = G.s, end = !live(), low = Math.min(...s.scores), over = s.phase === 'gameEnd';
   const champs = G.seats.filter((_, i) => s.scores[i] === low).map(x => x.name);
+  $('sg').textContent = s.rounds ? `Round ${s.round} of ${s.rounds}` : s.target ? `Round ${s.round}, playing to ${s.target} ${s.target === 1 ? 'point' : 'points'}` : `Round ${s.round}`;
   $('sh').textContent = over ? champs.join(' and ') + (champs.length > 1 ? ' tie for the win' : ' wins the game') : end ? G.seats[s.winner].name + ' went out' : 'Scores';
   const chip = (c, my) => `<i class="${S.special(c.r) ? 'sw' : ''}${my ? ' my' : ''}" style="${ink(c.r)}" title="${NAME[c.r]}${my ? ', mystery card' : ''}">${S.special(c.r) ? BIRD : digits(c.r)}</i>`;
   const rank = c => S.special(c.r) ? 99 : S.VAL[c.r], left = i => { const q = s.players[i]; return [...[...q.hand, ...q.up.filter(Boolean)].sort((x, y) => rank(x) - rank(y)).map(c => chip(c)), ...q.down.filter(Boolean).map(c => chip(c, true))].join(''); };
@@ -164,7 +165,17 @@ function save() { G.code ? push() : store.set('local', {seats: G.seats, s: G.s})
 function startLocal(seats, s) {
   G = {seats, s, rev: 0, code: null}; unlocked = null; show('game'); scrollTo(0, 0); save(); changed(G.s.moves);
 }
-const options = () => ({target: Number($('target').value), strict: $('strict').value === '1'});
+// How the game ends: points or rounds. Each keeps its own number, and both are remembered on this device.
+const GOAL = {points: {start: 200, max: 99999, label: 'Points to reach'}, rounds: {start: 5, max: 999, label: 'Rounds to play'}};
+const whole = (v, by) => { const x = Math.round(Number(v)); return String(v ?? '').trim() && x >= 1 ? Math.min(x, GOAL[by].max) : GOAL[by].start; };
+const goal = (g => ({by: g?.by === 'rounds' ? 'rounds' : 'points', points: whole(g?.points, 'points'), rounds: whole(g?.rounds, 'rounds')}))(store.get('goal'));
+function drawGoal() { $(goal.by === 'rounds' ? 'byRounds' : 'byPoints').checked = true; $('cl').textContent = GOAL[goal.by].label; $('count').max = GOAL[goal.by].max; $('count').value = goal[goal.by]; }
+$('byPoints').onchange = $('byRounds').onchange = e => { goal.by = e.target.value; store.set('goal', goal); drawGoal(); };
+$('count').oninput = () => { goal[goal.by] = whole($('count').value, goal.by); store.set('goal', goal); };
+$('count').onchange = drawGoal; // tidies a blank or impossible number
+$('count').onfocus = () => $('count').select();
+drawGoal();
+const options = () => ({target: goal.by === 'points' ? goal.points : 0, rounds: goal.by === 'rounds' ? goal.rounds : 0, strict: $('strict').value === '1'});
 const botSeats = (k, from) => Array.from({length: k}, (_, i) => ({name: BOTS[(from + i - 1 + 7) % 7], bot: true, id: ''}));
 
 // ---------- online: the host's device runs the game; the others see only their own view ----------
@@ -178,7 +189,7 @@ const awake = async () => { try { if (document.visibilityState === 'visible' && 
 document.addEventListener('visibilitychange', () => { awake(); if (document.visibilityState === 'visible') link?.kick(); });
 const note = m => { $('errO').textContent = $('errB').textContent = m; if (G) { G.note = m; render(); } };
 function push() {
-  store.set('host', {code: G.code, target: G.s.target, strict: G.s.strict, people: link.room.people(), seats: G.seats, s: G.s, rev: G.rev});
+  store.set('host', {code: G.code, people: link.room.people(), seats: G.seats, s: G.s, rev: G.rev});
   link.room.deal(G);
 }
 function leave() {
@@ -246,7 +257,7 @@ $('begin').onclick = () => {
   if (names.length + k < 3) { $('errB').textContent = 'Swoop needs at least three players. Add a computer.'; return; }
   const seats = [...names.map(name => ({name, bot: false})), ...botSeats(k, names.length)];
   link.room.started = true;
-  G = {seats, s: S.newGame({n: seats.length, target: room.target, strict: room.strict}), rev: 1, code: room.code, host: true, me: 0};
+  G = {seats, s: S.newGame({n: seats.length, target: room.target, rounds: room.rounds, strict: room.strict}), rev: 1, code: room.code, host: true, me: 0};
   show('game'); scrollTo(0, 0); save(); changed(0);
 };
 $('invite').onclick = async () => {
@@ -275,9 +286,9 @@ function resumeHost(d) {
 }
 
 // ---------- setup form and events ----------
-let people = store.get('names'); people = Array.isArray(people) && people.length ? people.slice(0, 8).map(clean) : ['', ''];
+let people = [clean((store.get('names') || [])[0])]; // just you; add the others
 function drawNames() {
-  $('names').innerHTML = people.map((n, i) => `<div class="row"><label>Player ${i + 1}<input id="n${i}" maxlength="14" autocomplete="off" value="${esc(n)}"></label>${people.length > 1 ? `<button data-drop="${i}" aria-label="Remove player ${i + 1}">Remove</button>` : ''}</div>`).join('');
+  $('names').innerHTML = people.map((n, i) => `<div class="row"><label>Player ${i + 1}${i ? '' : ' (you)'}<input id="n${i}" maxlength="14" autocomplete="off" value="${esc(n)}"></label>${i ? `<button data-drop="${i}" aria-label="Remove player ${i + 1}">Remove</button>` : ''}</div>`).join('');
   $('addName').hidden = people.length > 7;
   const lo = Math.max(0, 3 - people.length), hi = 8 - people.length; fill($('bots'), lo, hi, bots('bots', lo, hi));
 }
@@ -313,7 +324,7 @@ $('act').onclick = e => {
 $('sbtn').onclick = e => {
   if (e.target.id !== 'next' || live()) return;
   const s = G.s;
-  if (s.phase === 'gameEnd') G.s = S.newGame({n: s.n, target: s.target, strict: s.strict}); else S.nextRound(s);
+  if (s.phase === 'gameEnd') G.s = S.newGame({n: s.n, target: s.target, rounds: s.rounds, strict: s.strict}); else S.nextRound(s);
   $('scores').close(); unlocked = null; G.rev++; save(); changed(0);
 };
 $('bscore').onclick = showScores;
@@ -328,7 +339,7 @@ document.addEventListener('click', e => {
   if (e.target.closest('[data-rules]')) { const st = G ? G.s.strict : options().strict; $('rhigh').textContent = st ? 'If nothing you have is low enough, show one card, then take it and the whole pile into your hand. Your turn ends.' : 'If your card is higher than the top of the pile, you take the whole pile first, then play your card to start a new one.'; $('rules').showModal(); }
 });
 
-$('me').value = clean(store.get('me')); fill($('bots'), 1, 6, 1); drawNames();
+$('me').value = clean(store.get('me')); drawNames();
 const invite = (location.hash.match(/^#game-([A-HJ-NP-Z]{6})$/) || [])[1], last = store.get('online'), saved = store.get('local'), hosted = store.get('host');
 if (hosted && CODE.test(hosted.code) && (!invite || invite === hosted.code) && S.valid(hosted.s) && Number.isInteger(hosted.rev) && Array.isArray(hosted.seats) && hosted.seats.length === hosted.s.n && N.validPeople(hosted.people)) resumeHost(hosted);
 else if (CODE.test(last) && (!invite || invite === last)) enter(last, clean(store.get('me')));

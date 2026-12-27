@@ -22,7 +22,7 @@ const SwoopNet = (() => {
     try {
       const s = m.s, card = c => c && int(c.id, 0, 161) && S.RANK.has(c.r);
       return s.v === 2 && int(m.rev, 0, 1e7) && int(s.n, 3, 8) && int(m.me, 0, s.n - 1) && int(s.turn, 0, s.n - 1) && int(s.round, 1, 9999) && int(s.moves, 0, 1e6)
-        && typeof s.strict === 'boolean' && int(s.target, 0, 1e5) && ['play', 'flip', 'roundEnd', 'gameEnd'].includes(s.phase)
+        && typeof s.strict === 'boolean' && int(s.target, 0, 1e5) && int(s.rounds ?? 0, 0, 999) && ['play', 'flip', 'roundEnd', 'gameEnd'].includes(s.phase)
         && (s.phase === 'flip' ? card(s.flip) : s.flip === null) && S.validLast(s.last, s.n)
         && s.scores.length === s.n && s.scores.every(x => int(x, 0, 1e6))
         && (!/End$/.test(s.phase) || (int(s.winner, 0, s.n - 1) && s.gained.length === s.n && s.gained.every(x => int(x, 0, 1e5))))

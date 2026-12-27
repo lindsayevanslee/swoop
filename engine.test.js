@@ -88,7 +88,7 @@ test('1,000 full games with 3 to 8 players finish with no card lost or duplicate
       A.equal(all.length, S.deck(s.n).length); A.equal(new Set(all.map(x => x.id)).size, all.length);
       if (turns % 50 === 0) A.ok(S.valid(JSON.parse(JSON.stringify(s))));
     }
-    A.ok(Math.max(...s.scores) >= 500);
+    A.ok(Math.max(...s.scores) >= 200);
   }
   console.log({avgMovesPerRound: Math.round(turns / rounds), longest: max, roundsPerGame: rounds / 1000});
 });
@@ -97,4 +97,16 @@ test('tampered or broken saved games are refused', () => {
   const bad = [s => { s.players[0].hand[0].r = '<img>'; }, s => { s.turn = 9; }, s => { s.scores[0] = '<b>'; }, s => { s.players[0].hand.pop(); }, s => { s.players[0].hand[0].id = s.players[0].hand[1].id; }, s => { delete s.players; }, s => { s.phase = 'x'; }, s => { s.last = {type: 'play', who: 0, r: '12', k: '<img src=x>', took: 0, swoop: false}; }, s => { s.last = {type: 'take', who: 0, took: '<b>'}; }];
   for (const f of bad) { const t = structuredClone(good); f(t); A.equal(S.valid(t), false); }
   A.equal(S.valid(null), false);
+});
+test('a set number of rounds: ends after exactly that many, whatever the scores', () => {
+  for (const want of [1, 5, 12]) { const R = rng(want), s = S.newGame({n: 3, target: 0, rounds: want}, R); let k = 0;
+    for (;;) { while (!/End/.test(s.phase)) S.act(s, S.choose(s)); k++; A.ok(S.valid(JSON.parse(JSON.stringify(s)))); if (s.phase === 'gameEnd') break; S.nextRound(s, R); } A.equal(k, want); }
+});
+test('points: ends in the first round that someone reaches the target', () => {
+  for (const target of [1, 137, 200, 1000]) { const R = rng(target), s = S.newGame({n: 3, target}, R); let before = 0;
+    for (;;) { while (!/End/.test(s.phase)) S.act(s, S.choose(s)); if (s.phase === 'gameEnd') break; before = Math.max(...s.scores); A.ok(before < target); S.nextRound(s, R); } A.ok(Math.max(...s.scores) >= target); }
+});
+test('bad round counts from another device are refused', () => {
+  const s = S.newGame({}); for (const bad of [-1, 1.5, '<b>', 1e9]) A.equal(S.valid({...structuredClone(s), rounds: bad}), false);
+  const old = structuredClone(s); delete old.rounds; A.ok(S.valid(old), 'games saved before this change still load');
 });

@@ -44,7 +44,9 @@ main{max-width:860px;margin:auto;padding:12px 16px 24px}
 #names{display:grid;gap:8px}#code{text-transform:uppercase}#join{background:var(--water)}#join.go{background:var(--hot)}#host:not(.go){background:var(--water)}
 .err{color:#ffd2b8}.err:empty{display:none}
 #opts{background:var(--cream);color:var(--ink);border-radius:20px;padding:14px 18px 16px;margin-bottom:12px;display:grid;gap:8px}
-#opts h2{font-size:20px}#opts p{margin:0;font-size:14px}#opts label{display:grid;grid-template-columns:2fr 3fr;gap:10px;align-items:center;font-size:15px;font-weight:800;line-height:1.2}#opts select{padding:8px 6px;font-weight:600;background:#fff;border:2px solid var(--water)}
+#opts h2{font-size:20px}#opts p{margin:0;font-size:14px}#opts .opt{display:grid;grid-template-columns:2fr 3fr;gap:10px;align-items:center;font-size:15px;font-weight:800;line-height:1.2}#opts select{padding:8px 6px;font-weight:600;background:#fff;border:2px solid var(--water)}
+#count{padding:8px 10px;background:#fff;border:2px solid var(--water);font-weight:800}.seg{display:grid;grid-template-columns:1fr 1fr;border:2px solid var(--water);border-radius:12px;overflow:hidden;background:#fff}
+.seg label{position:relative}.seg input{position:absolute;inset:0;opacity:0;margin:0;min-height:0;height:100%;cursor:pointer}.seg span{display:grid;place-items:center;min-height:40px}.seg input:checked+span{background:var(--water);color:var(--cream)}.seg input:focus-visible+span{box-shadow:inset 0 0 0 3px var(--hot)}
 </style>
 <svg class="hero" viewBox="0 0 800 260" preserveAspectRatio="xMidYMid slice" role="img" aria-label="A kingfisher diving at a pile of cards on a pond">
 <defs><linearGradient id="sky" x2="0" y2="1"><stop stop-color="#ffb27a"/><stop offset="1" stop-color="#ffdcb0"/></linearGradient></defs>
@@ -58,8 +60,9 @@ main{max-width:860px;margin:auto;padding:12px 16px 24px}
 </svg>
 <h1>Swoop</h1>
 <p>Get rid of all your cards first. Make four of a kind, or play a Swoop card, and the whole pile is gone.</p>
-<section id="opts" aria-labelledby="oh"><h2 id="oh">Game settings</h2><p>Only the person starting the game needs these.</p><label>Play to<select id="target"><option value="500">500 points</option><option value="350">350 points</option><option value="250">250 points</option><option value="0">One round each</option><option value="1">A single round</option></select></label>
-<label>If nothing is low enough<select id="strict"><option value="1">Take pile, turn ends</option><option value="0">Take pile, then play</option></select></label></section>
+<section id="opts" aria-labelledby="oh"><h2 id="oh">Game settings</h2><p>Only the person starting the game needs these.</p><div class="opt" role="radiogroup" aria-labelledby="gl"><b id="gl">Play by</b><div class="seg"><label><input type="radio" name="goal" id="byPoints" value="points" checked><span>Points</span></label><label><input type="radio" name="goal" id="byRounds" value="rounds"><span>Rounds</span></label></div></div>
+<label class="opt"><span id="cl">Points to reach</span><input id="count" type="number" inputmode="numeric" min="1" max="99999" step="1" value="200"></label>
+<label class="opt">If nothing is low enough<select id="strict"><option value="1">Take pile, turn ends</option><option value="0">Take pile, then play</option></select></label></section>
 <section class="main"><h2>Play with a code</h2><p>Everyone plays on their own device, on any network. No accounts needed.</p>
 <label>Your name<input id="me" maxlength="14" autocomplete="off"></label>
 <div class="two"><div><h3>Have a code?</h3><div class="row"><label>Game code<input id="code" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false"></label><button id="join">Join</button></div></div>
@@ -153,15 +156,15 @@ dialog ul{padding-left:20px;margin:0}dialog li{margin:7px 0}
 <li>A Swoop card can be played at any time and always clears the pile.</li>
 <li>Once a mystery card is uncovered, you can flip it at the start of a turn. You must play it straight away, on its own.</li>
 <li>First to clear hand, face-up and mystery cards ends the round. Everyone else scores what they have left: 1 to 9 are 5 points each, 10 to 12 are 10, and Swoop cards are 50.</li>
-<li>The lowest total wins once someone reaches the target score, or after one round each if you chose that.</li></ul><button class="go" data-close>Close</button></dialog>
-<dialog id="scores"><h2 id="sh"></h2><div class="sc" id="sb"></div><p class="key" id="skey"><i></i>was a mystery card</p><div id="sbtn"></div></dialog>
+<li>The game ends when someone reaches the points target, or after the number of rounds you chose. The lowest total wins.</li></ul><button class="go" data-close>Close</button></dialog>
+<dialog id="scores"><h2 id="sh"></h2><p id="sg" style="margin:-4px 0 12px"></p><div class="sc" id="sb"></div><p class="key" id="skey"><i></i>was a mystery card</p><div id="sbtn"></div></dialog>
 <dialog id="menu"><h2>Menu</h2><p id="mcode" style="margin:0"></p><button id="msound"></button><button id="mstand">Let the computer play this turn</button><button id="mquit">Leave this game</button><button class="go" data-close>Keep playing</button></dialog>
 
-<script src="engine.js?v=6"></script>
-<script src="relay.js?v=6"></script>
-<script src="net.js?v=6"></script>
-<script src="sound.js?v=6"></script>
-<script src="birds.js?v=6"></script>
-<script src="app.js?v=7"></script>
+<script src="engine.js?v=8"></script>
+<script src="relay.js?v=8"></script>
+<script src="net.js?v=8"></script>
+<script src="sound.js?v=8"></script>
+<script src="birds.js?v=8"></script>
+<script src="app.js?v=8"></script>
 </body>
 </html>

@@ -29,9 +29,9 @@ const Swoop = (() => {
     s.turn = s.starter;
     return s;
   }
-  function newGame({n = 3, target = 500, strict = true} = {}, rng = Math.random) {
+  function newGame({n = 3, target = 200, rounds = 0, strict = true} = {}, rng = Math.random) {
     if (!(n >= 3 && n <= 8)) throw Error('Swoop needs 3 to 8 players');
-    return deal({v: 2, n, target, strict, round: 1, starter: Math.floor(rng() * n), scores: Array(n).fill(0)}, rng);
+    return deal({v: 2, n, target, rounds, strict, round: 1, starter: Math.floor(rng() * n), scores: Array(n).fill(0)}, rng);
   }
   function nextRound(s, rng = Math.random) {
     if (s.phase !== 'roundEnd') throw Error('Round is still going');
@@ -106,10 +106,11 @@ const Swoop = (() => {
     s.winner = winner;
     s.gained = s.players.map(p => [...p.hand, ...p.up, ...p.down].filter(Boolean).reduce((t, c) => t + points(c.r), 0));
     s.scores = s.scores.map((x, i) => x + s.gained[i]);
-    s.phase = (s.target ? s.scores.some(x => x >= s.target) : s.round >= s.n) ? 'gameEnd' : 'roundEnd';
+    s.phase = (s.rounds ? s.round >= s.rounds : s.target ? s.scores.some(x => x >= s.target) : s.round >= s.n) ? 'gameEnd' : 'roundEnd';
   }
 
-  // Target 0 means one round each: the game ends once everyone has started a round.
+  // A game ends after a set number of rounds, or, if rounds is 0, once someone reaches the target score.
+  // (Games saved before rounds existed used target 0 for one round each.)
   // Every matching card that fits, table cards first.
   function matching(s, r) {
     return open(s, s.turn).filter(c => c.r === r).slice(0, maxOf(s, r)).map(c => c.id);
@@ -160,7 +161,7 @@ const Swoop = (() => {
     try {
       const int = (x, a, b) => Number.isInteger(x) && x >= a && x <= b;
       if (s.v !== 2 || !int(s.n, 3, 8) || !int(s.turn, 0, s.n - 1) || !int(s.starter, 0, s.n - 1) || !int(s.round, 1, 9999) || !int(s.moves, 0, 1e6)) return false;
-      if (!int(s.target, 0, 1e5) || typeof s.strict !== 'boolean' || !['play', 'flip', 'roundEnd', 'gameEnd'].includes(s.phase)) return false;
+      if (!int(s.target, 0, 1e5) || !int(s.rounds ?? 0, 0, 999) || typeof s.strict !== 'boolean' || !['play', 'flip', 'roundEnd', 'gameEnd'].includes(s.phase)) return false;
       if ((s.phase === 'flip') !== !!s.flip || s.players.length !== s.n || s.scores.length !== s.n || !s.scores.every(x => int(x, 0, 1e6))) return false;
       if (/End$/.test(s.phase) && !(int(s.winner, 0, s.n - 1) && s.gained.length === s.n && s.gained.every(x => int(x, 0, 1e5)))) return false;
       if (!validLast(s.last, s.n)) return false;
