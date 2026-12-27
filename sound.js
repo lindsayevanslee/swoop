@@ -1,0 +1,52 @@
+'use strict';
+// All sounds are made in the browser: no audio files. Each one is a small recipe: (ctx, out, t) => schedule it.
+const SwoopSound = (() => {
+  let ctx = null, on = true, tapped = 0, noiseBuf = null;
+  const noise = c => {
+    if (!noiseBuf || noiseBuf.sampleRate !== c.sampleRate) { noiseBuf = c.createBuffer(1, c.sampleRate * 2, c.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+    const n = c.createBufferSource(); n.buffer = noiseBuf; return n;
+  };
+  const env = (c, out, t, pts) => { const g = c.createGain(); g.gain.setValueAtTime(0.0001, t); for (const [dt, v] of pts) g.gain.exponentialRampToValueAtTime(Math.max(v, 0.0001), t + dt); g.connect(out); return g; };
+  function hiss(c, out, t, {type = 'bandpass', q = 1, sweep, pts}) {
+    const n = noise(c), f = c.createBiquadFilter(), len = pts.at(-1)[0]; f.type = type; f.Q.value = q;
+    f.frequency.setValueAtTime(sweep[0][1], t); for (const [dt, v] of sweep.slice(1)) f.frequency.exponentialRampToValueAtTime(v, t + dt);
+    n.connect(f); f.connect(env(c, out, t, pts)); n.start(t, Math.random()); n.stop(t + len + 0.05);
+  }
+  function tone(c, out, t, {type = 'sine', from, to = from, len, vol}) {
+    const o = c.createOscillator(); o.type = type; o.frequency.setValueAtTime(from, t); o.frequency.exponentialRampToValueAtTime(to, t + len * 0.8);
+    o.connect(env(c, out, t, [[0.012, vol], [len, 0.0001]])); o.start(t); o.stop(t + len + 0.05);
+  }
+  const flick = (c, out, t, vol = 0.5, hz = 2600) => { hiss(c, out, t, {q: 0.8, sweep: [[0, hz], [0.06, hz * 0.45]], pts: [[0.004, vol], [0.07, 0.0001]]}); tone(c, out, t, {from: 190, to: 95, len: 0.06, vol: vol * 0.35}); };
+  const SOUNDS = {
+    card: (c, o, t, k = 1) => { for (let i = 0; i < Math.min(k, 5); i++) flick(c, o, t + i * 0.07); },
+    deal: (c, o, t) => { for (let i = 0; i < 9; i++) flick(c, o, t + i * 0.065, 0.32, 2200 + (i % 3) * 350); },
+    take: (c, o, t) => { for (let i = 0; i < 6; i++) flick(c, o, t + i * 0.05, 0.3, 2400 - i * 260); tone(c, o, t + 0.1, {type: 'triangle', from: 300, to: 130, len: 0.4, vol: 0.22}); },
+    flip: (c, o, t) => { flick(c, o, t, 0.35, 1800); [659, 784, 988].forEach((f, i) => tone(c, o, t + 0.08 + i * 0.07, {type: 'triangle', from: f, len: 0.22, vol: 0.13})); },
+    // The dive: a rush of air from right to left like the bird, two kingfisher calls, then a splash.
+    swoop: (c, o, t) => {
+      const p = c.createStereoPanner(); p.pan.setValueAtTime(0.8, t); p.pan.linearRampToValueAtTime(-0.8, t + 0.95); p.connect(o);
+      hiss(c, p, t, {q: 1.6, sweep: [[0, 350], [0.42, 3400], [0.95, 420]], pts: [[0.12, 0.16], [0.42, 0.85], [0.95, 0.0001]]});
+      hiss(c, p, t, {type: 'lowpass', q: 0.7, sweep: [[0, 160], [0.45, 900], [0.9, 130]], pts: [[0.4, 0.4], [0.9, 0.0001]]});
+      [0.04, 0.16].forEach(d => tone(c, p, t + d, {from: 2500, to: 3900, len: 0.1, vol: 0.12}));
+      hiss(c, o, t + 0.62, {type: 'highpass', q: 0.5, sweep: [[0, 1200], [0.4, 3800]], pts: [[0.02, 0.2], [0.42, 0.0001]]});
+      tone(c, o, t + 0.62, {from: 240, to: 620, len: 0.16, vol: 0.2});
+    },
+    turn: (c, o, t) => { tone(c, o, t, {from: 659, len: 0.2, vol: 0.18}); tone(c, o, t + 0.13, {from: 880, len: 0.32, vol: 0.18}); },
+    join: (c, o, t) => tone(c, o, t, {from: 420, to: 840, len: 0.2, vol: 0.4}),
+    end: (c, o, t) => [523, 659, 784, 1047].forEach((f, i) => tone(c, o, t + i * 0.12, {type: 'triangle', from: f, len: i === 3 ? 0.7 : 0.25, vol: 0.2}))
+  };
+  const master = c => { const g = c.createGain(), k = c.createDynamicsCompressor(); g.gain.value = 1.4; g.connect(k); k.connect(c.destination); return g; };
+  let out = null;
+  // Browsers only allow sound after a tap, so wake up on every one (phones also pause sound when locked).
+  function wake() {
+    tapped = Date.now(); if (!on) return;
+    try { if (!ctx) { ctx = new (window.AudioContext || window.webkitAudioContext)(); out = master(ctx); } if (ctx.state !== 'running') ctx.resume().catch(() => {}); } catch {}
+  }
+  function play(name, delay = 0, k) {
+    if (!on || !ctx || document.visibilityState !== 'visible') return;
+    const go = () => { try { SOUNDS[name](ctx, out, ctx.currentTime + 0.01 + delay, k); } catch {} };
+    if (ctx.state === 'running') go(); else if (Date.now() - tapped < 800) ctx.resume().then(go).catch(() => {});
+  }
+  if (typeof document !== 'undefined') for (const e of ['pointerup', 'click', 'keydown']) document.addEventListener(e, wake, true);
+  return {play, SOUNDS, master, get on() { return on; }, set on(v) { on = v; if (v) wake(); }};
+})();

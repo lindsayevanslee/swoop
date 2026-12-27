@@ -18,6 +18,7 @@ Any mix of Wi-Fi and mobile data works. Devices send encrypted messages through 
 - `net.js`: joining games, encryption, and deciding who may see what
 - `relay.js`: carrying messages between devices
 - `app.js`, `index.html`: the table
+- `sound.js`: sound effects, made in the browser with no audio files
 
 ## Tests
 
@@ -31,4 +32,4 @@ Any mix of Wi-Fi and mobile data works. Devices send encrypted messages through 
 
 ## Rules
 
-The boxed game: numbers 1 to 12 plus Swoop cards. 1 to 9 score 5, 10 to 12 score 10, Swoop cards 50.
+The boxed game: numbers 1 to 12 plus Swoop cards. 1 to 9 score 5, 10 to 12 score 10, Swoop cards 50. A flipped mystery card is played on its own.

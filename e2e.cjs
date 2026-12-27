@@ -2,7 +2,7 @@
 // Run: node e2e.cjs   (needs playwright). The public relays are replaced by a small stand-in in this process.
 const {chromium} = require(process.env.PW || 'playwright'), http = require('http'), fs = require('fs'), path = require('path'), A = require('assert');
 const TYPES = {'.js': 'text/javascript', '.html': 'text/html'};
-const srv = http.createServer((q, r) => { const f = q.url.split(/[?#]/)[0].slice(1) || 'index.html'; if (!['index.html', 'engine.js', 'relay.js', 'net.js', 'app.js'].includes(f)) return r.writeHead(404).end(); r.setHeader('content-type', TYPES[path.extname(f)]); r.end(fs.readFileSync(path.join(__dirname, f))); }).listen(0);
+const srv = http.createServer((q, r) => { const f = q.url.split(/[?#]/)[0].slice(1) || 'index.html'; if (!['index.html', 'engine.js', 'relay.js', 'net.js', 'sound.js', 'app.js'].includes(f)) return r.writeHead(404).end(); r.setHeader('content-type', TYPES[path.extname(f)]); r.end(fs.readFileSync(path.join(__dirname, f))); }).listen(0);
 const errors = [], ears = new Set(), R = require('./relay.js');
 function broker(ws) { // the relay's side of one connection
   let topic = null;
@@ -50,9 +50,13 @@ async function turn(p) { // one tap-through turn, if it is this page's turn
   await g.fill('#me', 'Dana'); await g.fill('#code', 'ZZZZZZ'); await g.click('#join'); await g.waitForFunction(() => document.querySelector('#errO').textContent.includes('No game'), null, {timeout: 40000});
   await h.fill('#me', 'Mum'); await h.click('#host'); await h.waitForSelector('#lobby:not([hidden])');
   const code = await h.locator('#lcode').innerText(); A.match(code, /^[A-Z]{6}$/);
-  await g.goto(url + '#game-' + code); await g.reload(); A.equal(await g.inputValue('#code'), code, 'invite link fills in the code'); A.ok((await g.locator('#code').boundingBox()).width > 150, 'code box is not squeezed'); await g.screenshot({path: 'shot-invite.png', fullPage: true});
-  await g.click('#join'); await h.waitForFunction(() => document.querySelectorAll('#lseats li').length === 2);
-  await h.screenshot({path: 'shot-lobby.png'}); A.ok(await g.locator('#begin').isHidden(), 'only the host deals');
+  const link = await device(b, url + '#game-' + code, true); // a brand new phone opening the invite link
+  await link.waitForFunction(() => document.querySelectorAll('#lseats li').length === 2); A.ok(await link.locator('#lname').isVisible() && !(await link.locator('#setup').isVisible()), 'link goes straight to the waiting room');
+  A.match(await h.locator('#lseats').innerText(), /Player 2/); await link.click('#lleave'); await g.goto('about:blank'); await g.goto(url + '#game-' + code);
+  await h.waitForFunction(() => document.querySelector('#lseats').textContent.includes('Dana'), null, {timeout: 60000});
+  await h.waitForFunction(() => document.querySelectorAll('#lseats li').length === 2, null, {timeout: 40000}); await g.screenshot({path: 'shot-invite.png'});
+  await g.fill('#lname', ''); await h.waitForFunction(() => /Player 2/.test(document.querySelector('#lseats').textContent)); await g.fill('#lname', 'Dee'); await h.waitForFunction(() => /Dee/.test(document.querySelector('#lseats').textContent));
+  await h.screenshot({path: 'shot-lobby.png'}); A.ok(await g.locator('#begin').isHidden(), 'only the host deals'); console.log('ok invite link, names');
   await h.click('#begin'); await g.waitForSelector('#game:not([hidden])');
   let hn = 0, gn = 0;
   const some = async (a, c) => { hn = gn = 0; for (let i = 0; i < 90 && (hn < a || gn < c); i++) { if (await turn(h)) hn++; if (await turn(g)) gn++; await h.waitForTimeout(300); } A.ok(hn >= a && gn >= c, `both play (${hn}, ${gn})`); };
@@ -71,7 +75,9 @@ async function turn(p) { // one tap-through turn, if it is this page's turn
   await big.reload(); const say = await big.locator('#say').innerText(); A.ok(say.includes('Nothing low enough') && !say.includes('Your turn'));
   A.ok(await turn(big), 'a stuck player can still move'); A.match(await big.locator('#say').innerText(), /You showed .* and took 1 card/); console.log('ok nothing low enough');
   await big.evaluate(() => { const s = Swoop.newGame({n: 3}); s.turn = 0; const p = s.players[0]; s.unused.push(...p.up, ...p.down, ...p.hand.splice(1)); p.up = [null, null, null, null]; p.down = [null, null, null, null]; localStorage.setItem('swoop.local', JSON.stringify({s, seats: [{name: 'Ana'}, {name: 'Owl', bot: true}, {name: 'Heron', bot: true}]})); });
-  await big.reload(); await turn(big); await big.waitForSelector('#scores[open]'); await big.waitForTimeout(100); await big.screenshot({path: 'shot-scores.png'});
+  await big.reload(); await turn(big); await big.waitForSelector('#scores[open]'); A.equal(await big.locator('.left').nth(1).locator('i').count(), 19); A.equal(await big.locator('.left').nth(1).locator('.my').count(), 4); await big.waitForTimeout(100); await big.screenshot({path: 'shot-scores.png'});
   await big.click('#next'); A.ok(await big.locator('.opp').count() === 2); console.log('ok eight players and round end');
+  const loud = await big.evaluate(async () => { const out = {}; for (const n of Object.keys(SwoopSound.SOUNDS)) { const c = new OfflineAudioContext(2, 44100 * 2, 44100); SwoopSound.SOUNDS[n](c, SwoopSound.master(c), 0, 2); const x = (await c.startRendering()).getChannelData(0); let pk = 0, last = 0; x.forEach((v, i) => { pk = Math.max(pk, Math.abs(v)); if (Math.abs(v) > 0.003) last = i; }); out[n] = [Number(pk.toFixed(2)), Number((last / 44100).toFixed(2))]; } return out; });
+  console.log('sounds [peak, seconds]', JSON.stringify(loud)); for (const [pk, s] of Object.values(loud)) A.ok(pk > 0.02 && pk < 1 && s < 1.6);
   A.deepEqual(errors, []); console.log('all passed'); await b.close(); srv.close();
 })().catch(e => { console.error(e, errors); process.exit(1); });

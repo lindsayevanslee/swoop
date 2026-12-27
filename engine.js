@@ -64,6 +64,7 @@ const Swoop = (() => {
     const r = cards[0].r;
     if (cards.some(c => c.r !== r)) return 'Cards must match';
     if (s.flip && !ids.includes(s.flip.id)) return 'Play the flipped card';
+    if (s.flip && ids.length > 1) return 'A mystery card is played on its own';
     if (special(r) && cards.length > 1) return 'One Swoop card at a time';
     if (s.strict && higher(s, r)) {
       if (!s.flip && !stuck(s)) return 'Too high for the pile';
@@ -115,7 +116,7 @@ const Swoop = (() => {
   }
   // Computer player. Uses only its open cards, the pile and card counts.
   function choose(s) {
-    if (s.phase === 'flip') return {do: 'play', ids: matching(s, s.flip.r)};
+    if (s.phase === 'flip') return {do: 'play', ids: [s.flip.id]};
     const me = s.turn, p = s.players[me], pool = open(s, me), size = s.pile.length;
     const rush = Math.min(...s.players.map((_, i) => i === me ? 99 : count(s, i))) <= 3;
     const opts = [];

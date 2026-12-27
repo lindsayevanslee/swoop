@@ -91,7 +91,10 @@ function showScores() {
   const s = G.s, end = !live(), low = Math.min(...s.scores), over = s.phase === 'gameEnd';
   const champs = G.seats.filter((_, i) => s.scores[i] === low).map(x => x.name);
   $('sh').textContent = over ? champs.join(' and ') + (champs.length > 1 ? ' tie for the win' : ' wins the game') : end ? G.seats[s.winner].name + ' went out' : 'Scores';
-  $('sb').innerHTML = '<span></span><span>Round</span><span>Total</span>' + G.seats.map((x, i) => [x, i]).sort((a, b) => s.scores[a[1]] - s.scores[b[1]]).map(([x, i]) => `<b>${esc(x.name)}</b><span>${end ? '+' + s.gained[i] : '–'}</span><span><b>${s.scores[i]}</b></span>`).join('');
+  const chip = (c, my) => `<i class="${S.special(c.r) ? 'sw' : ''}${my ? ' my' : ''}" style="${ink(c.r)}" title="${NAME[c.r]}${my ? ', mystery card' : ''}">${S.special(c.r) ? 'Swoop' : digits(c.r)}</i>`;
+  const rank = c => S.special(c.r) ? 99 : S.VAL[c.r], left = i => { const q = s.players[i]; return [...[...q.hand, ...q.up.filter(Boolean)].sort((x, y) => rank(x) - rank(y)).map(c => chip(c)), ...q.down.filter(Boolean).map(c => chip(c, true))].join(''); };
+  $('sb').innerHTML = '<div class="p"><b></b><span>Round</span><span>Total</span></div>' + G.seats.map((x, i) => [x, i]).sort((a, b) => s.scores[a[1]] - s.scores[b[1]]).map(([x, i]) => `<div class="p"><b>${esc(x.name)}</b><span>${end ? '+' + s.gained[i] : '–'}</span><span><b>${s.scores[i]}</b></span>${end ? `<div class="left">${left(i) || 'No cards left'}</div>` : ''}</div>`).join('');
+  $('skey').hidden = !end || !s.players.some(q => q.down.some(Boolean));
   const boss = !G.code || G.host;
   $('sbtn').innerHTML = (end ? boss ? `<button class="go" id="next">${over ? 'Play again' : 'Deal round ' + (s.round + 1)}</button>` : `<p>Waiting for ${esc(G.seats[0].name)} to deal.</p>` : '') + '<button data-close>Close</button>';
   if (!$('scores').open) $('scores').showModal();
@@ -100,10 +103,16 @@ function showScores() {
 // ---------- playing ----------
 function changed(old) {
   const s = G.s;
-  sel = s.flip && mine() ? S.matching(s, s.flip.r) : []; slot = null;
+  sel = s.flip && mine() ? [s.flip.id] : []; slot = null;
   render();
   if (s.last?.swoop && s.moves !== old) swoopFx();
+  if (s.moves !== old || !s.moves) noises(s);
   schedule();
+}
+function noises(s) {
+  const l = s.last, play = SwoopSound.play;
+  if (!l) play('deal'); else if (l.type === 'flip') play('flip'); else if (l.type === 'take') play('take'); else if (l.swoop) { play('card', 0, l.k); play('swoop', 0.08); } else play('card', 0, l.k);
+  if (!live()) play('end', l?.swoop ? 1.2 : 0.4); else if (mine() && l && l.who !== s.turn) play('turn', 0.45);
 }
 function move(a) {
   if (G.code && !G.host) { G.sent = G.rev; link.act(G.rev, a); render(); return; } // the host checks and plays it
@@ -133,7 +142,7 @@ const options = () => ({target: Number($('target').value), strict: $('strict').v
 const botSeats = (k, from) => Array.from({length: k}, (_, i) => ({name: BOTS[(from + i - 1 + 7) % 7], bot: true, id: ''}));
 
 // ---------- online: the host's device runs the game; the others see only their own view ----------
-let link = null, room = null, busy = false, lock = null;
+let naming = 0, link = null, room = null, busy = false, lock = null;
 const N = SwoopNet, CODE = N.CODE;
 const awake = async () => { try { if (document.visibilityState === 'visible' && room) lock = await navigator.wakeLock?.request('screen'); } catch {} };
 document.addEventListener('visibilitychange', () => { awake(); if (document.visibilityState === 'visible') link?.kick(); });
@@ -147,20 +156,25 @@ function leave() {
   lock?.release?.().catch(() => {}); history.replaceState(null, '', location.pathname);
   document.querySelectorAll('dialog[open]').forEach(d => d.close()); show('setup');
 }
-function enterLobby(r) { room = r; history.replaceState(null, '', '#game-' + r.code); $('errO').textContent = $('errB').textContent = ''; show('lobby'); drawLobby(); awake(); }
+function enterLobby(r) {
+  if (room?.names && r.names.length > room.names.length) SwoopSound.play('join');
+  if ($('lobby').hidden) $('lname').value = clean(store.get('me'));
+  room = r; history.replaceState(null, '', '#game-' + r.code); $('errO').textContent = $('errB').textContent = ''; show('lobby'); drawLobby(); awake(); }
 function drawLobby() {
   if (!room || G) return;
   const boss = room.host, names = room.names;
   $('lcode').textContent = room.code;
+  $('ltitle').textContent = boss ? 'Your game code' : room.joining ? 'Joining game' : 'You’re in game';
+  $('lname').placeholder = 'Player ' + ((room.me || 0) + 1);
   $('lseats').innerHTML = names.map((x, i) => `<li>${face(i)}<b>${esc(x)}</b>${i === room.me ? ' (you)' : ''}</li>`).join('');
   $('lbotsL').hidden = $('begin').hidden = $('invite').hidden = !boss;
   const lo = Math.max(0, 3 - names.length), hi = 8 - names.length;
   fill($('lbots'), lo, hi, Math.min(hi, Math.max(lo, Number($('lbots').value) || 0)));
-  $('lhelp').textContent = boss ? 'Send the link, or have others open this page and type the code. Keep this page open: your device runs the game.' : 'You’re in. The game starts when the host deals.';
+  $('lhelp').textContent = boss ? 'Send the link, or have others open this page and type the code. Keep this page open: your device runs the game.' : room.joining ? 'Connecting to the host…' : 'The game starts when the host deals.';
 }
 function fill(el, lo, hi, v) { el.innerHTML = Array.from({length: hi - lo + 1}, (_, i) => `<option>${lo + i}</option>`).join(''); el.value = String(v); }
 const hostEvents = {
-  people(names) { if (room) { room.names = names; drawLobby(); } },
+  people(names) { if (room) { if (!G && names.length > room.names.length) SwoopSound.play('join'); room.names = names; drawLobby(); } },
   act(seat, rev, a) { if (G && live() && rev === G.rev && seat === G.s.turn) move(a); else if (G) link.room.deal(G); },
   note
 };
@@ -169,19 +183,19 @@ async function guard(f) {
   try { await f(); } catch (e) { $('errO').textContent = e.message; } finally { busy = false; }
 }
 $('host').onclick = () => guard(async () => {
-  const name = clean($('me').value) || 'Player'; store.set('me', name);
+  const name = clean($('me').value); store.set('me', name);
   link = await N.host({people: [{name, key: ''}], on: hostEvents});
-  enterLobby({code: link.code, host: true, me: 0, names: [name], ...options()});
+  enterLobby({code: link.code, host: true, me: 0, names: [name || 'Player 1'], ...options()});
 });
 $('join').onclick = () => {
-  const code = $('code').value.trim().toUpperCase(), name = clean($('me').value) || 'Player'; store.set('me', name);
+  const code = $('code').value.trim().toUpperCase(), name = clean($('me').value); store.set('me', name);
   if (!CODE.test(code)) { $('errO').textContent = 'Type the six-letter code.'; return; }
   enter(code, name);
 };
 function enter(code, name) {
   link?.close(); $('errO').textContent = 'Connecting…';
   link = N.join({code, key: cid, name, on: {
-    lobby(m) { store.set('online', code); const names = m.names.map(x => clean(x) || 'Player'); if (G) return; enterLobby({code, host: false, me: m.me, names}); },
+    lobby(m) { store.set('online', code); const names = m.names.map((x, i) => clean(x) || 'Player ' + (i + 1)); if (G) return; enterLobby({code, host: false, me: m.me, names}); },
     game(m) {
       store.set('online', code);
       if (G && m.rev < G.rev) return;
@@ -209,6 +223,17 @@ $('invite').onclick = async () => {
   catch (e) { if (e.name !== 'AbortError') $('errB').textContent = url; }
 };
 $('lleave').onclick = leave;
+$('lname').oninput = () => { // everyone's list updates as you type
+  const name = clean($('lname').value); store.set('me', name); $('me').value = name; clearTimeout(naming);
+  naming = setTimeout(() => { if (G || !link) return; if (room.host) link.room.rename(0, name); else link.rename(name); }, 350);
+};
+$('lname').onkeydown = e => { if (e.key === 'Enter') $('lname').blur(); };
+// Opened from an invite link: straight into the waiting room, which asks for a name.
+function invited(code) {
+  $('code').value = code; enter(code, clean(store.get('me'))); enterLobby({code, host: false, me: 1, names: [], joining: true});
+  if (!$('lname').value) $('lname').focus();
+}
+addEventListener('hashchange', () => { const m = location.hash.match(/^#game-([A-HJ-NP-Z]{6})$/); if (m && !G && !room) invited(m[1]); });
 function resumeHost(d) {
   guard(async () => {
     G = {seats: d.seats.map(x => ({name: clean(x.name) || 'Player', bot: x.bot === true})), s: d.s, rev: d.rev, code: d.code, host: true, me: 0};
@@ -234,16 +259,16 @@ $('startL').onclick = () => {
   startLocal(seats, S.newGame({n: seats.length, ...options()}));
 };
 $('mine').onclick = e => {
-  if (e.target.id === 'reveal') { unlocked = G.s.turn; sel = G.s.flip ? S.matching(G.s, G.s.flip.r) : []; render(); return; }
+  if (e.target.id === 'reveal') { unlocked = G.s.turn; sel = G.s.flip ? [G.s.flip.id] : []; render(); return; }
   const b = e.target.closest('button'); if (!b || !mine()) return;
   const s = G.s;
   if (b.dataset.slot) { const i = Number(b.dataset.slot); slot = slot === i ? null : i; sel = []; render(); return; }
   if (!b.dataset.id) return;
   const id = Number(b.dataset.id), pool = S.open(s, s.turn), c = pool.find(x => x.id === id), cur = pool.find(x => x.id === sel[0]);
+  if (s.flip) return; // a flipped mystery card is played on its own
   slot = null;
   if (sel.includes(id)) sel = sel.filter(x => x !== id);
   else if (cur && cur.r === c.r) sel = [...sel, id];
-  else if (s.flip) return;
   else sel = [id, ...S.matching(s, c.r).filter(x => x !== id)].slice(0, S.maxOf(s, c.r)); // first tap picks up every match that fits
   render();
 };
@@ -260,6 +285,9 @@ $('sbtn').onclick = e => {
 };
 $('bscore').onclick = showScores;
 $('bmenu').onclick = () => { $('mcode').textContent = G.code ? 'Game code ' + G.code + (G.host ? '. Keep this page open: your device runs the game.' : '. To come back, open this page on the same device.') : ''; $('mstand').hidden = !(G.code && G.host && live() && !G.seats[G.s.turn].bot); $('menu').showModal(); };
+const soundLabel = () => { $('msound').textContent = SwoopSound.on ? 'Turn sound off' : 'Turn sound on'; };
+SwoopSound.on = store.get('sound') !== false; soundLabel();
+$('msound').onclick = () => { SwoopSound.on = !SwoopSound.on; store.set('sound', SwoopSound.on); soundLabel(); SwoopSound.play('turn'); };
 $('mstand').onclick = () => { $('menu').close(); if (live()) move(S.choose(G.s)); };
 $('mquit').onclick = () => { if (!G.code) store.set('local', null); leave(); };
 document.addEventListener('click', e => {
@@ -269,9 +297,8 @@ document.addEventListener('click', e => {
 
 $('me').value = clean(store.get('me')); fill($('bots'), 1, 6, 1); drawNames();
 const invite = (location.hash.match(/^#game-([A-HJ-NP-Z]{6})$/) || [])[1], last = store.get('online'), saved = store.get('local'), hosted = store.get('host');
-if (invite) { $('code').value = invite; $('join').className = 'go'; $('host').className = ''; } // came from an invite link: joining is the next step
 if (hosted && CODE.test(hosted.code) && (!invite || invite === hosted.code) && S.valid(hosted.s) && Number.isInteger(hosted.rev) && Array.isArray(hosted.seats) && hosted.seats.length === hosted.s.n && N.validPeople(hosted.people)) resumeHost(hosted);
-else if (CODE.test(last) && (!invite || invite === last)) enter(last, clean(store.get('me')) || 'Player');
+else if (CODE.test(last) && (!invite || invite === last)) enter(last, clean(store.get('me')));
 else if (!invite && saved && S.valid(saved.s) && Array.isArray(saved.seats) && saved.seats.length === saved.s.n && saved.seats.some(x => x && !x.bot)) startLocal(saved.seats.map(x => ({name: clean(x.name) || 'Player', bot: x.bot === true, id: ''})), saved.s);
-else if (invite) $('me').focus();
+else if (invite) invited(invite);
 }

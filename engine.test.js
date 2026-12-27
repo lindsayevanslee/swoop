@@ -51,8 +51,9 @@ test('mystery card: locked while covered, must be played once flipped', () => {
   A.throws(() => S.flip(s, 0)); S.flip(s, 1); A.throws(() => S.play(s, ids(s, '3'))); A.throws(() => S.flip(s, 0));
   S.play(s, ids(s, '8')); A.equal(S.top(s).r, '8');
 });
-test('mystery card can be joined by matching cards', () => {
-  const s = set({hand: ['6', '3'], down: ['6'], pile: ['9']}); S.flip(s, 0); A.equal(S.play(s, S.matching(s, '6')).k, 2);
+test('a flipped mystery card is played alone, but can still complete a swoop', () => {
+  const s = set({hand: ['6', '3'], down: ['6'], pile: ['9']}); S.flip(s, 0); A.throws(() => S.play(s, ids(s, '6'))); S.play(s, [s.flip.id]); A.equal(s.pile.length, 2); A.equal(s.players[0].hand.length, 2);
+  const w = set({hand: ['3'], down: ['6'], pile: ['6', '6', '6']}); S.flip(w, 0); A.ok(S.play(w, [w.flip.id]).swoop); A.equal(w.turn, 0);
 });
 test('mystery card too high: it joins the pile in your hand, turn ends', () => {
   const s = set({hand: ['1'], down: ['11'], pile: ['3']}); S.flip(s, 0); S.play(s, ids(s, '11')); A.equal(s.players[0].hand.length, 3); A.equal(s.pile.length, 0); A.equal(s.turn, 1);

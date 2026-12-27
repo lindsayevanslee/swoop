@@ -12,6 +12,7 @@ test('a player is never sent another hand, a mystery card or the set-aside cards
   const t = table(), s = start(t);
   for (let i = 0; i < 60; i++) {
     if (!/End/.test(s.phase)) S.act(s, S.choose(s));
+    if (/End/.test(s.phase)) break;
     t.r.deal({...t.r.last, s, rev: i + 2});
     [1, 2].forEach(seat => {
       const m = t.c[seat - 1].last, text = JSON.stringify(m), secret = [...s.unused, ...s.players.flatMap((p, k) => [...p.down, ...(k === seat ? [] : p.hand)])].filter(Boolean);
@@ -25,6 +26,17 @@ test('moves carry the seat of the connection, whatever the message claims', () =
   const t = table(); start(t);
   t.r.receive(t.c[1], {t: 'act', seat: 0, rev: 1, a: {do: 'play', ids: [5]}}); A.deepEqual(t.acts, [[2, 1, {do: 'play', ids: [5]}]]);
   t.r.receive(conn(), {t: 'act', rev: 1, a: {do: 'flip', slot: 0}}); A.equal(t.acts.length, 1, 'strangers cannot move');
+});
+test('when the round is over everyone sees the leftover cards, mysteries included', () => {
+  const t = table(), s = start(t); while (!/End/.test(s.phase)) S.act(s, S.choose(s));
+  t.r.deal({...t.r.last, s, rev: 99}); const m = t.c[0].last; A.ok(N.validView(m)); A.deepEqual(m.s.players, s.players); A.deepEqual(m.s.unused, []);
+});
+test('names: blank ones are numbered by seat, and can be changed until the deal', () => {
+  const t = table(0), a = conn(), b = conn(), names = () => t.r.people().map(x => x.name);
+  t.r.receive(a, {t: 'hi', key: key(1), name: ' '}); t.r.receive(b, {t: 'hi', key: key(2)}); A.deepEqual(names(), ['Host', 'Player 2', 'Player 3']); A.deepEqual(b.last.names, names());
+  t.r.receive(b, {t: 'ping', rev: -1, name: 'Dana'}); A.deepEqual(a.last.names, ['Host', 'Player 2', 'Dana']);
+  t.r.drop(a); A.deepEqual(names(), ['Host', 'Dana']); t.r.rename(0, ''); A.equal(names()[0], 'Player 1');
+  t.r.started = true; t.r.receive(b, {t: 'ping', rev: 1, name: 'Zed'}); A.equal(names()[1], 'Dana');
 });
 test('junk messages are ignored', () => {
   const t = table(); start(t);
