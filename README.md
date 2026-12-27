@@ -4,14 +4,14 @@ An unofficial, fan-made browser version of the card game Swoop, for 3 to 8 playe
 
 **Play it: https://lindsayevanslee.github.io/swoop/**
 
-## Not my original idea
+## Disclaimer
 
-I didn't invent this game. This is a free, non-commercial version I made to play with my family.
+I didn't invent this game. This is a free, non-commercial version I made to play with my family, and it was vibe coded with [Claude](https://claude.ai).
 
-- The rules follow the boxed [SWOOP Card Game](https://swoop-cards.com) published by Mukanāna Games. If you enjoy this, please buy the real thing.
-- That game belongs to a wider family of similar games. [Pagat](https://pagat.com/beating/swoop.html) describes versions played with ordinary cards, also known as Swipe, Swoosh and Swish.
-- This project is not affiliated with, endorsed by or sponsored by Mukanāna Games. The SWOOP name and logo belong to their owner.
-- The code, bird drawings and sounds here were made for this project. No artwork or text from the boxed game is used.
+- **Where the game comes from:** Swoop seems to be a folk game with no known inventor. According to [Pagat](https://pagat.com/beating/swoop.html), it appeared in North America in the 2010s, was probably inspired by an older game called Shithead, and is also known as Swipe, Swoosh and Swish. It is often played with ordinary cards.
+- **The boxed version:** the rules here follow the [SWOOP Card Game](https://swoop-cards.com) from Mukanāna Games, whose instructions are dated 2024, so the game itself appears to be older than that edition. If you enjoy this, please buy their deck.
+- **No connection:** this project is not affiliated with, endorsed by or sponsored by Mukanāna Games. The SWOOP name and logo belong to their owner.
+- **What's in this repo:** the code, bird drawings and sounds were made for this project with Claude. No artwork or text from the boxed game is used.
 
 ## How to play
 
