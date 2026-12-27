@@ -85,7 +85,8 @@ main{max-width:860px;margin:auto;padding:12px 16px 24px}
 .opp{background:var(--deep);border-radius:14px;padding:6px;text-align:center;font-size:13px;line-height:1.25;border:3px solid transparent}
 .opp.on{border-color:var(--hot)}.opp svg{width:46px;display:block;margin:auto}.opp b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mini{display:flex;gap:2px;justify-content:center;margin-top:4px}.mini i{width:16px;height:22px;border-radius:3px;font:800 13px/22px Nunito,sans-serif;background:var(--cream);color:var(--ink);letter-spacing:-.05em}
-.mini .sw{background:#ffb27a}.mini .bk{background:var(--hot)}.mini .no{background:none;box-shadow:inset 0 0 0 1px var(--rip)}
+.mini .sw{background:#ffb27a}.mini{gap:3px!important}.mini i{width:15px!important}.mini .on{box-shadow:2px 3px 0 var(--hot)}.opp .mini svg,.left svg{width:100%;display:block}.mini .sw{display:grid;align-items:center}.left .sw{width:32px;display:grid;align-items:center}
+.mini .bk{background:var(--hot)}.mini .no{background:none;box-shadow:inset 0 0 0 1px var(--rip)}
 #pond{position:relative;height:190px;margin:12px 0 6px;overflow:hidden;border-radius:95px;background:radial-gradient(closest-side,var(--rip) 0 38%,var(--pond) 39% 66%,#11757f 67%)}
 #pile{position:absolute;inset:26px 0 auto;height:104px;display:flex;justify-content:center}
 #pile .c{width:70px;height:100px;font-size:30px;margin-left:-34px;box-shadow:0 3px 0 rgba(7,71,79,.55)}#pile .c:first-child{margin-left:0}
@@ -96,6 +97,7 @@ main{max-width:860px;margin:auto;padding:12px 16px 24px}
 @keyframes pop{0%,25%{opacity:0;transform:scale(.6)}45%,80%{opacity:1;transform:none}100%{opacity:0}}
 #say{min-height:46px;margin:0 0 8px;text-align:center}
 .c{position:relative;flex:none;width:52px;height:74px;min-height:0;padding:3px 6px;border-radius:8px;background:var(--cream);color:var(--ink);font:400 22px/1 "Lilita One",Nunito,sans-serif;text-align:left;box-shadow:0 0 0 1px rgba(20,40,43,.35);display:flex;flex-direction:column;align-items:flex-start}
+.slot{position:relative;width:60px;height:83px}.slot .c{position:absolute;left:0;top:0}.slot .under{left:8px;top:9px}#act u{text-underline-offset:3px}
 .c u,.mini u{text-decoration-thickness:2px;text-underline-offset:2px}.c.sp{background:#ffd0a8;color:#2a0f02;padding:3px}.c.sp svg{width:100%}.c small{font:800 13px/1.1 Nunito,sans-serif;letter-spacing:-.04em}
 .c:disabled{opacity:1}.c.dim{background:#b9c4bd}button.c.sel{transform:translateY(-10px);box-shadow:0 0 0 3px var(--hot);z-index:1}
 .bk{background:var(--hot) repeating-radial-gradient(circle at 50% 120%,transparent 0 7px,#e0602400 7px,#d9581e 8px 10px)!important}
@@ -112,6 +114,22 @@ main{max-width:860px;margin:auto;padding:12px 16px 24px}
 <p id="say" role="status"></p>
 <div id="mine"></div><div id="act"></div>
 </main>
+<div id="pecker" role="status" hidden>
+<style>
+#pecker{position:fixed;right:0;bottom:84px;width:min(300px,82vw);pointer-events:none;z-index:9;animation:pin .3s ease-out both,pout .3s 3.1s ease-in both}
+#pecker p{position:absolute;left:0;top:4px;width:56%;margin:0;padding:10px 12px;border-radius:16px 16px 2px 16px;background:var(--cream);color:var(--ink);font-weight:800;line-height:1.2;overflow-wrap:anywhere;box-shadow:0 4px 0 var(--deep)}
+#pecker svg{display:block;width:100%}#phead{transform-origin:150px 128px;animation:peck .104s .35s ease-in-out 8 alternate,peck .104s 1.15s ease-in-out 12 alternate,peck .104s 2.2s ease-in-out 8 alternate}
+.chip{opacity:0;animation:chip .5s .4s ease-out 5}.chip:nth-of-type(2n){animation-delay:.55s}
+@keyframes peck{to{transform:rotate(17deg) translateX(9px)}}@keyframes chip{0%{opacity:1;transform:none}100%{opacity:0;transform:translate(var(--x),70px) rotate(200deg)}}
+@keyframes pin{from{transform:translateX(100%)}}@keyframes pout{to{transform:translateX(100%)}}
+</style>
+<p id="ptext"></p>
+<svg viewBox="0 0 280 280" aria-hidden="true">
+<path fill="#7a4a2b" d="M214 0h66v280h-72q8-60 2-140T214 0z"/><path fill="#5d361d" d="M250 0h30v280h-26q6-120-4-280z"/><path fill="none" stroke="#5d361d" stroke-width="4" stroke-linecap="round" d="M226 30v46M232 150v60M222 226v36"/><ellipse cx="217" cy="106" rx="7" ry="11" fill="#3a1f0e"/>
+<path fill="#14282b" d="M150 214l-34 52 22-6 6 14 26-50z"/><path fill="#1f2d33" d="M122 150q2-40 38-40 34 6 34 52 0 48-36 64-38-22-36-76z"/><path fill="#fff5e2" d="M164 128q28 8 28 40 0 32-26 48-10-44-2-88z"/><path fill="#fff" d="M126 156l26 6-2 8-24-4zM128 176l22 6-1 8-19-5zM134 196l16 5v7l-12-4z"/><path fill="none" stroke="#e8a13a" stroke-width="6" stroke-linecap="round" d="M186 184l24-6M186 184l22 8M180 204l26 2"/>
+<g id="phead"><path fill="#d3261c" d="M116 92q-8-34 22-46 34-8 44 22l-20 14z"/><path fill="#d3261c" d="M118 96L92 74l32 2z"/><circle cx="152" cy="96" r="31" fill="#1f2d33"/><path fill="#d3261c" d="M122 88q4-34 34-36 22 2 28 24-32-6-62 12z"/><path fill="#fff5e2" d="M136 104q22-16 46-10-2 24-26 32-18-4-20-22z"/><path fill="#e8a13a" d="M178 92l38 13-38 7z"/><circle cx="164" cy="90" r="8" fill="#fff"/><circle cx="166" cy="90" r="4.6" fill="#14282b"/></g>
+<g fill="#c98a55"><path class="chip" style="--x:-50px" d="M206 108l10 3-6 6z"/><path class="chip" style="--x:-24px" d="M208 112l8 5-8 4z"/><path class="chip" style="--x:-70px" d="M204 104l9-2-3 8z"/></g>
+</svg></div>
 
 <style>
 dialog{border:0;border-radius:20px;background:var(--cream);color:var(--ink);width:min(520px,calc(100% - 32px));max-height:86vh;overflow:auto;padding:20px}
@@ -132,10 +150,10 @@ dialog ul{padding-left:20px;margin:0}dialog li{margin:7px 0}
 <dialog id="scores"><h2 id="sh"></h2><div class="sc" id="sb"></div><p class="key" id="skey"><i></i>was a mystery card</p><div id="sbtn"></div></dialog>
 <dialog id="menu"><h2>Menu</h2><p id="mcode" style="margin:0"></p><button id="msound"></button><button id="mstand">Let the computer play this turn</button><button id="mquit">Leave this game</button><button class="go" data-close>Keep playing</button></dialog>
 
-<script src="engine.js?v=4"></script>
-<script src="relay.js?v=4"></script>
-<script src="net.js?v=4"></script>
-<script src="sound.js?v=4"></script>
-<script src="app.js?v=4"></script>
+<script src="engine.js?v=5"></script>
+<script src="relay.js?v=5"></script>
+<script src="net.js?v=5"></script>
+<script src="sound.js?v=5"></script>
+<script src="app.js?v=5"></script>
 </body>
 </html>

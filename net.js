@@ -61,12 +61,17 @@ const SwoopNet = (() => {
         return;
       }
       const seat = this.seats.findIndex(y => y.conn === conn);
+      if (m.t === 'poke' && seat > 0 && this.started) { // at most one every five seconds from each player
+        const x = this.seats[seat], now = Date.now(); if (now - (x.poked || 0) < 4500) return;
+        x.poked = now; this.on.poke(seat);
+      }
       if (m.t === 'act' && seat > 0 && this.started) {
         const a = m.a || {};
         if (a.do === 'play' && Array.isArray(a.ids) && a.ids.length < 13 && a.ids.every(Number.isInteger)) this.on.act(seat, m.rev, {do: 'play', ids: a.ids});
         else if (a.do === 'flip' && int(a.slot, 0, 3)) this.on.act(seat, m.rev, {do: 'flip', slot: a.slot});
       }
     }
+    poke(to, from) { const c = this.seats[to]?.conn; if (c) this.say(c, {t: 'poke', from}); }
     drop(conn) {
       const x = this.seats.find(y => y.conn === conn); if (!x) return;
       x.conn = null;
@@ -182,6 +187,7 @@ const SwoopNet = (() => {
         heard = Date.now();
         if (m.t === 'no') return quit(m.why === 'full' ? 'That game already has eight players.' : 'That game has already started without you.');
         if (m.t === 'lobby' && Array.isArray(m.names) && m.names.length < 9 && int(m.me, 0, 7)) { if (!been) on.note(''); been = true; on.lobby(m); }
+        if (m.t === 'poke' && int(m.from, 0, 7)) on.poke(m.from);
         if (m.t === 'game' && validView(m)) { been = true; if (m.rev >= rev) { rev = m.rev; want = null; } on.game(m); }
       }
       let n = 0;
@@ -203,7 +209,7 @@ const SwoopNet = (() => {
       timer = setInterval(tick, 2000); b.ready.then(tick);
     }
     go().catch(() => quit('This browser can’t play online. Try a current version of Safari, Chrome or Firefox.'));
-    return {rename(x) { name = x; l?.send({t: 'ping', rev, name}); }, act(r, a) { want = {rev: r, a}; l?.send({t: 'act', ...want}); }, kick: () => bus?.kick(), close};
+    return {poke() { l?.send({t: 'poke'}); }, rename(x) { name = x; l?.send({t: 'ping', rev, name}); }, act(r, a) { want = {rev: r, a}; l?.send({t: 'act', ...want}); }, kick: () => bus?.kick(), close};
   }
   return {CODE, redact, validView, validPeople, Room, host, reopen, join};
 })();

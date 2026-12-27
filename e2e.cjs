@@ -61,6 +61,12 @@ async function turn(p) { // one tap-through turn, if it is this page's turn
   let hn = 0, gn = 0;
   const some = async (a, c) => { hn = gn = 0; for (let i = 0; i < 90 && (hn < a || gn < c); i++) { if (await turn(h)) hn++; if (await turn(g)) gn++; await h.waitForTimeout(300); } A.ok(hn >= a && gn >= c, `both play (${hn}, ${gn})`); };
   await some(4, 4); await g.screenshot({path: 'shot-guest.png'}); console.log('ok two devices');
+  for (const [from, to] of [[g, h], [h, g]]) { // each pokes the other when it is their turn
+    let ok = false; for (let i = 0; i < 100 && !ok; i++) { if (await from.locator('#poke').count()) { await from.click('#poke'); ok = true; } else { await turn(from); if (!(await from.locator('#poke').count())) await turn(to); await from.waitForTimeout(300); } }
+    A.ok(ok, 'poke button shown'); await to.waitForSelector('#pecker:not([hidden])', {timeout: 5000}); A.match(await to.locator('#ptext').innerText(), /says hurry up/); await to.screenshot({path: 'shot-poke.png'}); A.match(await from.locator('#act').innerText(), /Poked/); A.ok(await from.locator('#pecker').isHidden());
+    await to.waitForSelector('#pecker', {state: 'hidden', timeout: 6000});
+  }
+  console.log('ok pokes both ways');
   await g.reload(); await g.waitForSelector('#game:not([hidden])'); await some(1, 2); console.log('ok guest reloads and carries on');
   await h.reload(); await h.waitForSelector('#game:not([hidden])'); await g.waitForTimeout(16000); await some(2, 2); console.log('ok host reloads and carries on');
   const late = await device(b, url, true); await late.fill('#code', code); await late.click('#join'); await late.waitForFunction(() => document.querySelector('#errO').textContent.includes('already started')); console.log('ok late joiner refused');
@@ -71,6 +77,9 @@ async function turn(p) { // one tap-through turn, if it is this page's turn
   await big.evaluate(() => { const s = Swoop.newGame({n: 8}); s.turn = 0; for (const q of s.players.slice(1)) { s.players[0].hand.push(...q.hand.splice(0, 4)); } localStorage.setItem('swoop.local', JSON.stringify({s, seats: ['Alexandria May', 'B', 'C', 'D', 'E', 'F', 'G', 'H'].map((name, i) => ({name, bot: i > 0}))})); });
   await big.reload(); await big.screenshot({path: 'shot-eight.png', fullPage: true});
   A.equal(await big.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  await big.evaluate(() => { const s = Swoop.newGame({n: 3}); s.turn = 0; s.unused.push(s.players[0].up[2]); s.players[0].up[2] = null; localStorage.setItem('swoop.local', JSON.stringify({s, seats: [{name: 'Ana'}, {name: 'Owl', bot: true}, {name: 'Heron', bot: true}]})); });
+  await big.reload(); await big.screenshot({path: 'shot-table.png'}); await big.click('[data-slot="2"]'); await big.click('#play'); await big.waitForFunction(() => /flipped a mystery card/.test(document.querySelector('#say').textContent)); A.equal(await big.locator('#play').count(), 0);
+  await big.waitForFunction(() => /You played/.test(document.querySelector('#say').textContent), null, {timeout: 4000}); console.log('ok mystery card plays itself after one tap');
   await big.evaluate(() => { let s; do { s = Swoop.newGame({n: 3}); s.turn = 0; const i = s.unused.findIndex(c => c.r === '1'); if (i >= 0) s.pile.push(...s.unused.splice(i, 1)); const p = s.players[0]; for (const k of ['hand', 'up']) p[k].forEach((c, j) => { if (c.r === '1' || c.r === 'SW') { const m = s.unused.findIndex(x => x.r !== '1' && x.r !== 'SW'); if (m >= 0) [p[k][j], s.unused[m]] = [s.unused[m], c]; } }); } while (!s.pile.length || !Swoop.stuck(s)); localStorage.setItem('swoop.local', JSON.stringify({s, seats: [{name: 'Ana'}, {name: 'Owl', bot: true}, {name: 'Heron', bot: true}]})); });
   await big.reload(); const say = await big.locator('#say').innerText(); A.ok(say.includes('Nothing low enough') && !say.includes('Your turn'));
   A.ok(await turn(big), 'a stuck player can still move'); A.match(await big.locator('#say').innerText(), /You showed .* and took 1 card/); console.log('ok nothing low enough');

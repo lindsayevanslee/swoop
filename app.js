@@ -33,6 +33,7 @@ function show(id) { for (const x of ['setup', 'lobby', 'game']) $(x).hidden = x 
 
 // ---------- drawing ----------
 const cls = c => 'c' + (S.special(c.r) ? ' sp' : '');
+const BIRD = '<svg viewBox="-20 -180 200 190" aria-hidden="true"><use href="#king"/></svg>';
 const inner = c => S.special(c.r) ? '<svg viewBox="-20 -180 200 190" aria-hidden="true"><use href="#king"/></svg><small>Swoop</small>' : digits(c.r);
 const btn = (c, on) => `<button class="${cls(c)}${sel.includes(c.id) ? ' sel' : ''}${on && !sel.includes(c.id) && S.check(G.s, G.s.flip ? [...new Set([G.s.flip.id, c.id])] : [c.id]) ? ' dim' : ''}" style="${ink(c.r)}" data-id="${c.id}" aria-label="${NAME[c.r]}" aria-pressed="${sel.includes(c.id)}"${on ? '' : ' disabled'}>${inner(c)}</button>`;
 function describe(e) {
@@ -47,15 +48,15 @@ function render() {
   const order = G.seats.map((_, i) => (v + i) % s.n).slice(1);
   $('opps').innerHTML = order.map(i => {
     const q = s.players[i];
-    return `<div class="opp${live() && s.turn === i ? ' on' : ''}">${face(i)}<b>${esc(G.seats[i].name)}</b>${q.hand.length} in hand<div class="mini">${q.up.map((c, k) => c ? `<i class="${S.special(c.r) ? 'sw' : ''}" style="${ink(c.r)}">${S.special(c.r) ? 'S' : digits(c.r)}</i>` : q.down[k] ? '<i class="bk"></i>' : '<i class="no"></i>').join('')}</div></div>`;
+    return `<div class="opp${live() && s.turn === i ? ' on' : ''}">${face(i)}<b>${esc(G.seats[i].name)}</b>${q.hand.length} in hand<div class="mini">${q.up.map((c, k) => c ? `<i class="${S.special(c.r) ? 'sw' : ''}${q.down[k] ? ' on' : ''}" style="${ink(c.r)}" title="${NAME[c.r]}">${S.special(c.r) ? BIRD : digits(c.r)}</i>` : q.down[k] ? '<i class="bk"></i>' : '<i class="no"></i>').join('')}</div></div>`;
   }).join('');
   $('pile').innerHTML = [...s.pile.slice(-4), ...(s.flip ? [s.flip] : [])].map((c, i, a) => `<div class="${cls(c)}" style="${ink(c.r)}${s.flip && i === a.length - 1 ? 'margin-left:14px;box-shadow:0 0 0 4px var(--hot)' : ''}">${inner(c)}</div>`).join('');
   const k = s.pile.length ? S.run(s) : 0;
   $('cnt').textContent = s.pile.length ? cardsN(s.pile.length) + (k > 1 ? `, ${k} of a kind` : '') : 'Empty: play anything';
   const t = G.seats[s.turn];
   if (G.note) { $('cnt').textContent = G.note; }
-  $('say').innerHTML = [describe(s.last), live() ? (on ? s.strict && s.phase === 'play' && S.stuck(s) ? '<b>Nothing low enough. Pick a card to show, then take the pile' + ([0, 1, 2, 3].some(i => S.canFlip(s, i)) ? ', or try a mystery card' : '') + '.</b>' : '<b>Your turn.</b>' : `<b>${esc(t.name)}’s turn.</b>`) : ''].join(' ');
-  const table = `<div class="set">${p.up.map((c, i) => c ? btn(c, on) : p.down[i] ? `<button class="c bk${slot === i ? ' sel' : ''}" data-slot="${i}" aria-label="Mystery card" ${on && S.canFlip(s, i) ? '' : 'disabled'}></button>` : '<span class="c no"></span>').join('')}</div>`;
+  $('say').innerHTML = [describe(s.last), live() && s.phase === 'play' ? (on ? s.strict && s.phase === 'play' && S.stuck(s) ? '<b>Nothing low enough. Pick a card to show, then take the pile' + ([0, 1, 2, 3].some(i => S.canFlip(s, i)) ? ', or try a mystery card' : '') + '.</b>' : '<b>Your turn.</b>' : `<b>${esc(t.name)}’s turn.</b>`) : ''].join(' ');
+  const table = `<div class="set">${p.up.map((c, i) => `<div class="slot">${p.down[i] ? c ? '<span class="c bk under"></span>' : `<button class="c bk under${slot === i ? ' sel' : ''}" data-slot="${i}" aria-label="Mystery card" ${on && S.canFlip(s, i) ? '' : 'disabled'}></button>` : '<span class="c no under"></span>'}${c ? btn(c, on) : ''}</div>`).join('')}</div>`;
   let hand;
   if (shown()) {
     const g = {}; for (const c of p.hand) (g[c.r] ??= []).push(c);
@@ -69,9 +70,16 @@ function render() {
 }
 function drawAct(on) {
   const s = G.s, a = $('act'); a.hidden = !shown();
-  if (!on) { a.innerHTML = `<button disabled>${live() ? 'Waiting for ' + esc(G.seats[s.turn].name) : 'Round over'}</button>`; if (!live()) a.innerHTML = '<button class="go" id="seeScores">See scores</button>'; return; }
+  if (!live()) { a.innerHTML = '<button class="go" id="seeScores">See scores</button>'; return; }
+  if (s.phase === 'flip') { a.innerHTML = '<button disabled>Playing the mystery card…</button>'; return; }
+  if (!on) {
+    const t = G.seats[s.turn], name = esc(t.name);
+    a.innerHTML = s.turn === view() ? '<button disabled>Sending…</button>' : !G.code || t.bot ? `<button disabled>Waiting for ${name}</button>`
+      : Date.now() - poked < 5000 ? `<button disabled>Poked ${name}!</button>` : `<button id="poke">Waiting for ${name}. <u>Poke them</u></button>`;
+    return;
+  }
   let text = 'Choose your cards', ok = false;
-  if (slot !== null) { text = 'Flip mystery card'; ok = true; }
+  if (slot !== null) { text = 'Flip and play mystery card'; ok = true; }
   else if (sel.length) {
     const why = S.check(s, sel); ok = !why;
     if (ok) {
@@ -87,11 +95,28 @@ function swoopFx() {
   $('fx').innerHTML = '<svg viewBox="-20 -180 200 190"><use href="#king"/></svg><div class="big">Swoop!</div>';
   const mineFx = $('fx').firstChild; setTimeout(() => { if ($('fx').firstChild === mineFx) $('fx').innerHTML = ''; }, 1350);
 }
+// ---------- poking a slow player ----------
+let poked = 0, waitingPoke = null; const TITLE = document.title;
+function sendPoke() {
+  if (!G?.code || Date.now() - poked < 5000) return;
+  poked = Date.now(); SwoopSound.play('knock');
+  if (G.host) hostEvents.poke(0); else link.poke();
+  render(); setTimeout(() => { if (G) render(); }, 5050);
+}
+function gotPoke(from) {
+  if (!G || G.s.turn !== view()) return;
+  SwoopSound.play('peck', 0.35, 0, true); try { navigator.vibrate?.([60, 50, 60, 50, 60, 200, 60, 50, 60]); } catch {}
+  if (document.visibilityState !== 'visible') { waitingPoke = from; document.title = 'Your turn! ' + TITLE; return; } // show it when they come back
+  $('pecker').hidden = true; void $('pecker').offsetWidth; // restart the animation
+  $('ptext').textContent = (G.seats[from]?.name || 'Someone') + ' says hurry up!'; $('pecker').hidden = false;
+  clearTimeout(gotPoke.t); gotPoke.t = setTimeout(() => { $('pecker').hidden = true; }, 3400);
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible') return; document.title = TITLE; if (waitingPoke !== null) { const f = waitingPoke; waitingPoke = null; gotPoke(f); } });
 function showScores() {
   const s = G.s, end = !live(), low = Math.min(...s.scores), over = s.phase === 'gameEnd';
   const champs = G.seats.filter((_, i) => s.scores[i] === low).map(x => x.name);
   $('sh').textContent = over ? champs.join(' and ') + (champs.length > 1 ? ' tie for the win' : ' wins the game') : end ? G.seats[s.winner].name + ' went out' : 'Scores';
-  const chip = (c, my) => `<i class="${S.special(c.r) ? 'sw' : ''}${my ? ' my' : ''}" style="${ink(c.r)}" title="${NAME[c.r]}${my ? ', mystery card' : ''}">${S.special(c.r) ? 'Swoop' : digits(c.r)}</i>`;
+  const chip = (c, my) => `<i class="${S.special(c.r) ? 'sw' : ''}${my ? ' my' : ''}" style="${ink(c.r)}" title="${NAME[c.r]}${my ? ', mystery card' : ''}">${S.special(c.r) ? BIRD : digits(c.r)}</i>`;
   const rank = c => S.special(c.r) ? 99 : S.VAL[c.r], left = i => { const q = s.players[i]; return [...[...q.hand, ...q.up.filter(Boolean)].sort((x, y) => rank(x) - rank(y)).map(c => chip(c)), ...q.down.filter(Boolean).map(c => chip(c, true))].join(''); };
   $('sb').innerHTML = '<div class="p"><b></b><span>Round</span><span>Total</span></div>' + G.seats.map((x, i) => [x, i]).sort((a, b) => s.scores[a[1]] - s.scores[b[1]]).map(([x, i]) => `<div class="p"><b>${esc(x.name)}</b><span>${end ? '+' + s.gained[i] : '–'}</span><span><b>${s.scores[i]}</b></span>${end ? `<div class="left">${left(i) || 'No cards left'}</div>` : ''}</div>`).join('');
   $('skey').hidden = !end || !s.players.some(q => q.down.some(Boolean));
@@ -125,9 +150,10 @@ function schedule() {
   clearTimeout(timer);
   if (!live()) { timer = setTimeout(showScores, G.s.last?.swoop ? 1400 : 700); return; }
   if ($('scores').open) $('scores').close();
-  if (!G.seats[G.s.turn].bot) return;
+  const flipped = G.s.phase === 'flip'; // a flipped mystery card shows for a moment, then plays itself
+  if (!G.seats[G.s.turn].bot && !flipped) return;
   if (G.code && !G.host) return; // the host's device moves the computers
-  const wait = 1250, rev = G.rev;
+  const wait = flipped ? 1500 : 1250, rev = G.rev;
   timer = setTimeout(function go() {
     if (!G || G.rev !== rev) return;
     if (!G.code && document.querySelector('dialog[open]')) { timer = setTimeout(go, 500); return; }
@@ -175,6 +201,7 @@ function drawLobby() {
 function fill(el, lo, hi, v) { el.innerHTML = Array.from({length: hi - lo + 1}, (_, i) => `<option>${lo + i}</option>`).join(''); el.value = String(v); }
 const hostEvents = {
   people(names) { if (room) { if (!G && names.length > room.names.length) SwoopSound.play('join'); room.names = names; drawLobby(); } },
+  poke(from) { if (!G || !live() || G.seats[G.s.turn].bot || from === G.s.turn) return; if (G.s.turn === 0) gotPoke(from); else link.room.poke(G.s.turn, from); },
   act(seat, rev, a) { if (G && live() && rev === G.rev && seat === G.s.turn) move(a); else if (G) link.room.deal(G); },
   note
 };
@@ -205,7 +232,7 @@ function enter(code, name) {
       if (first) { history.replaceState(null, '', '#game-' + code); $('errO').textContent = ''; show('game'); scrollTo(0, 0); }
       if (same) render(); else changed(old);
     },
-    note,
+    note, poke: gotPoke,
     stop(m) { leave(); $('errO').textContent = m; }
   }});
 }
@@ -274,6 +301,7 @@ $('mine').onclick = e => {
 };
 $('act').onclick = e => {
   if (e.target.id === 'seeScores') return showScores();
+  if (e.target.closest('#poke')) return sendPoke();
   if (!mine()) return;
   if (e.target.id === 'play') move(slot !== null ? {do: 'flip', slot} : {do: 'play', ids: sel});
 };

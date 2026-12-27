@@ -2,9 +2,9 @@ const test = require('node:test'), A = require('node:assert'), S = require('./en
 const key = k => String(k).padStart(16, 'a');
 const conn = () => ({got: [], closed: false, send(m) { this.got.push(JSON.parse(JSON.stringify(m))); }, close() { this.closed = true; }, get last() { return this.got.at(-1); }});
 function table(k = 2) {
-  const acts = [], r = new N.Room([{name: 'Host', key: ''}], {people() {}, act: (...a) => acts.push(a)}), c = [];
+  const acts = [], pokes = [], r = new N.Room([{name: 'Host', key: ''}], {people() {}, poke: x => pokes.push(x), act: (...a) => acts.push(a)}), c = [];
   for (let i = 0; i < k; i++) { c.push(conn()); r.receive(c[i], {t: 'hi', key: key(i), name: 'P' + i}); }
-  return {r, c, acts};
+  return {r, c, acts, pokes};
 }
 const start = t => { t.r.started = true; const s = S.newGame({n: 3}); t.r.deal({s, rev: 1, seats: ['Host', 'P0', 'P1'].map(name => ({name, bot: false}))}); return s; };
 
@@ -37,6 +37,11 @@ test('names: blank ones are numbered by seat, and can be changed until the deal'
   t.r.receive(b, {t: 'ping', rev: -1, name: 'Dana'}); A.deepEqual(a.last.names, ['Host', 'Player 2', 'Dana']);
   t.r.drop(a); A.deepEqual(names(), ['Host', 'Dana']); t.r.rename(0, ''); A.equal(names()[0], 'Player 1');
   t.r.started = true; t.r.receive(b, {t: 'ping', rev: 1, name: 'Zed'}); A.equal(names()[1], 'Dana');
+});
+test('pokes: named by connection, limited in rate, sent only to the player poked', () => {
+  const t = table(); t.r.receive(t.c[0], {t: 'poke'}); A.equal(t.pokes.length, 0, 'not in the lobby'); start(t);
+  t.r.receive(t.c[0], {t: 'poke', from: 2}); t.r.receive(t.c[0], {t: 'poke'}); t.r.receive(conn(), {t: 'poke'}); A.deepEqual(t.pokes, [1]);
+  const n = t.c[0].got.length; t.r.poke(2, 1); A.deepEqual(t.c[1].last, {t: 'poke', from: 1}); A.equal(t.c[0].got.length, n); t.r.poke(7, 1);
 });
 test('junk messages are ignored', () => {
   const t = table(); start(t);
