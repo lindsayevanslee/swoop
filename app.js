@@ -34,7 +34,7 @@ function show(id) { for (const x of ['setup', 'lobby', 'game']) $(x).hidden = x 
 // ---------- drawing ----------
 const cls = c => 'c' + (S.special(c.r) ? ' sp' : '');
 const BIRD = '<svg viewBox="-20 -180 200 190" aria-hidden="true"><use href="#king"/></svg>';
-const inner = c => S.special(c.r) ? '<svg viewBox="-20 -180 200 190" aria-hidden="true"><use href="#king"/></svg><small>Swoop</small>' : digits(c.r);
+const inner = c => S.special(c.r) ? '<svg viewBox="-20 -180 200 190" aria-hidden="true"><use href="#king"/></svg><small>Swoop</small>' : digits(c.r) + `<svg class="bird" aria-hidden="true"><use href="#b${c.r}"/></svg>`;
 const btn = (c, on) => `<button class="${cls(c)}${sel.includes(c.id) ? ' sel' : ''}${on && !sel.includes(c.id) && S.check(G.s, G.s.flip ? [...new Set([G.s.flip.id, c.id])] : [c.id]) ? ' dim' : ''}" style="${ink(c.r)}" data-id="${c.id}" aria-label="${NAME[c.r]}" aria-pressed="${sel.includes(c.id)}"${on ? '' : ' disabled'}>${inner(c)}</button>`;
 function describe(e) {
   if (!e) return '';

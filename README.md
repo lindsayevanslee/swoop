@@ -18,6 +18,7 @@ Any mix of Wi-Fi and mobile data works. Devices send encrypted messages through 
 - `net.js`: joining games, encryption, and deciding who may see what
 - `relay.js`: carrying messages between devices
 - `app.js`, `index.html`: the table
+- `birds.js`: the bird drawn on each number card
 - `sound.js`: sound effects, made in the browser with no audio files
 
 ## Tests
