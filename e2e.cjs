@@ -1,8 +1,8 @@
 // Browser check: plays the real page on one shared device, then as separate devices joined by code.
 // Run: node e2e.cjs   (needs playwright). The public relays are replaced by a small stand-in in this process.
 const {chromium} = require(process.env.PW || 'playwright'), http = require('http'), fs = require('fs'), path = require('path'), A = require('assert');
-const TYPES = {'.js': 'text/javascript', '.html': 'text/html'};
-const srv = http.createServer((q, r) => { const f = q.url.split(/[?#]/)[0].slice(1) || 'index.html'; if (!['index.html', 'engine.js', 'relay.js', 'net.js', 'sound.js', 'birds.js', 'app.js'].includes(f)) return r.writeHead(404).end(); r.setHeader('content-type', TYPES[path.extname(f)]); r.end(fs.readFileSync(path.join(__dirname, f))); }).listen(0);
+const TYPES = {'.js': 'text/javascript', '.html': 'text/html', '.png': 'image/png', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json'};
+const srv = http.createServer((q, r) => { const f = q.url.split(/[?#]/)[0].slice(1) || 'index.html'; if (!['index.html', 'engine.js', 'relay.js', 'net.js', 'sound.js', 'birds.js', 'app.js', 'icon.svg', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png', 'manifest.webmanifest'].includes(f)) return r.writeHead(404).end(); r.setHeader('content-type', TYPES[path.extname(f)]); r.end(fs.readFileSync(path.join(__dirname, f))); }).listen(0);
 const errors = [], ears = new Set(), R = require('./relay.js');
 function broker(ws) { // the relay's side of one connection
   let topic = null;
@@ -34,7 +34,12 @@ async function turn(p) { // one tap-through turn, if it is this page's turn
   const one = await device(b, url);
   await one.screenshot({path: 'shot-setup.png', fullPage: true});
   A.ok(await one.locator('#host').isVisible() && await one.locator('#join').isVisible() && !(await one.locator('#startL').isVisible()), 'playing by code comes first');
+  const icons = await one.evaluate(async () => { // the Home Screen icon exists, is the right size and has no see-through parts (iPhones turn those black)
+    const im = new Image(); im.src = document.querySelector('[rel=apple-touch-icon]').href; await im.decode(); const c = Object.assign(document.createElement('canvas'), {width: im.width, height: im.height}), x = c.getContext('2d'); x.drawImage(im, 0, 0); return [im.width, im.height, x.getImageData(0, 0, im.width, im.height).data.every((v, i) => i % 4 < 3 || v === 255)]; });
+  A.deepEqual(icons, [180, 180, true]); console.log('ok home screen icon');
+  A.ok(await one.locator('#target').isVisible() && await one.locator('#strict').isVisible(), 'settings are in plain sight');
   await one.click('#local summary'); await one.screenshot({path: 'shot-open.png', fullPage: true});
+  A.equal(await one.inputValue('#bots'), '1'); await one.click('#addName'); A.equal(await one.inputValue('#bots'), '0'); await one.selectOption('#bots', '2'); await one.click('[data-drop="2"]'); A.equal(await one.inputValue('#bots'), '2', 'a chosen number is kept'); await one.selectOption('#bots', '1');
   await one.fill('#n0', '<b>Ana'); await one.fill('#n1', 'Ben'); await one.click('#startL');
   await one.waitForSelector('#reveal', {timeout: 15000});
   A.equal(await one.locator('.hand').count(), 0, 'hand hidden before the tap');
@@ -52,14 +57,22 @@ async function turn(p) { // one tap-through turn, if it is this page's turn
   const code = await h.locator('#lcode').innerText(); A.match(code, /^[A-Z]{6}$/);
   const link = await device(b, url + '#game-' + code, true); // a brand new phone opening the invite link
   await link.waitForFunction(() => document.querySelectorAll('#lseats li').length === 2); A.ok(await link.locator('#lname').isVisible() && !(await link.locator('#setup').isVisible()), 'link goes straight to the waiting room');
-  A.match(await h.locator('#lseats').innerText(), /Player 2/); await link.click('#lleave'); await g.goto('about:blank'); await g.goto(url + '#game-' + code);
+  A.match(await h.locator('#lseats').innerText(), /Player 2/);
+  const third = await device(b, url + '#game-' + code, true), pick = () => h.locator('#lbots').inputValue(); // computers: only as many as needed
+  await h.waitForFunction(() => document.querySelectorAll('#lseats li').length === 3); A.equal(await pick(), '0', 'three people need no computers');
+  await third.click('#lleave'); await h.waitForFunction(() => document.querySelectorAll('#lseats li').length === 2, null, {timeout: 40000}); A.equal(await pick(), '1'); console.log('ok fewest computers by default'); await link.click('#lleave'); await g.goto('about:blank'); await g.goto(url + '#game-' + code);
   await h.waitForFunction(() => document.querySelector('#lseats').textContent.includes('Dana'), null, {timeout: 60000});
   await h.waitForFunction(() => document.querySelectorAll('#lseats li').length === 2, null, {timeout: 40000}); await g.screenshot({path: 'shot-invite.png'});
   await g.fill('#lname', ''); await h.waitForFunction(() => /Player 2/.test(document.querySelector('#lseats').textContent)); await g.fill('#lname', 'Dee'); await h.waitForFunction(() => /Dee/.test(document.querySelector('#lseats').textContent));
   await h.screenshot({path: 'shot-lobby.png'}); A.ok(await g.locator('#begin').isHidden(), 'only the host deals'); console.log('ok invite link, names');
   await h.click('#begin'); await g.waitForSelector('#game:not([hidden])');
   let hn = 0, gn = 0;
-  const some = async (a, c) => { hn = gn = 0; for (let i = 0; i < 90 && (hn < a || gn < c); i++) { if (await turn(h)) hn++; if (await turn(g)) gn++; await h.waitForTimeout(300); } A.ok(hn >= a && gn >= c, `both play (${hn}, ${gn})`); };
+  // Play until each has had their turns. Fails only if the table really stops: nothing changes for 15 seconds.
+  const some = async (a, c) => { hn = gn = 0; let last = '', at = Date.now(); while (hn < a || gn < c) {
+    if (await turn(h)) hn++; if (await turn(g)) gn++; await h.waitForTimeout(300);
+    const now = await h.locator('#game').innerText(); if (now !== last) { last = now; at = Date.now(); }
+    if (await h.locator('#next').isVisible()) await h.click('#next');
+    A.ok(Date.now() - at < 15000, `play stopped (${hn}, ${gn}): ${now.slice(0, 400)}`); } };
   await some(4, 4); await g.screenshot({path: 'shot-guest.png'}); console.log('ok two devices');
   for (const [from, to] of [[g, h], [h, g]]) { // each pokes the other when it is their turn
     let ok = false; for (let i = 0; i < 100 && !ok; i++) { if (await from.locator('#poke').count()) { await from.click('#poke'); ok = true; } else { await turn(from); if (!(await from.locator('#poke').count())) await turn(to); await from.waitForTimeout(300); } }

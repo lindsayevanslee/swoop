@@ -168,6 +168,10 @@ const options = () => ({target: Number($('target').value), strict: $('strict').v
 const botSeats = (k, from) => Array.from({length: k}, (_, i) => ({name: BOTS[(from + i - 1 + 7) % 7], bot: true, id: ''}));
 
 // ---------- online: the host's device runs the game; the others see only their own view ----------
+// Computer players: just enough to start, unless the person has chosen a number themselves.
+const chosen = {};
+const bots = (id, lo, hi) => Math.min(hi, Math.max(lo, chosen[id] ?? lo));
+for (const id of ['bots', 'lbots']) $(id).onchange = e => { chosen[id] = Number(e.target.value); };
 let naming = 0, link = null, room = null, busy = false, lock = null;
 const N = SwoopNet, CODE = N.CODE;
 const awake = async () => { try { if (document.visibilityState === 'visible' && room) lock = await navigator.wakeLock?.request('screen'); } catch {} };
@@ -178,6 +182,7 @@ function push() {
   link.room.deal(G);
 }
 function leave() {
+  delete chosen.lbots;
   link?.close(); link = null; room = null; G = null; clearTimeout(timer); store.set('online', null); store.set('host', null);
   lock?.release?.().catch(() => {}); history.replaceState(null, '', location.pathname);
   document.querySelectorAll('dialog[open]').forEach(d => d.close()); show('setup');
@@ -195,7 +200,7 @@ function drawLobby() {
   $('lseats').innerHTML = names.map((x, i) => `<li>${face(i)}<b>${esc(x)}</b>${i === room.me ? ' (you)' : ''}</li>`).join('');
   $('lbotsL').hidden = $('begin').hidden = $('invite').hidden = !boss;
   const lo = Math.max(0, 3 - names.length), hi = 8 - names.length;
-  fill($('lbots'), lo, hi, Math.min(hi, Math.max(lo, Number($('lbots').value) || 0)));
+  fill($('lbots'), lo, hi, bots('lbots', lo, hi));
   $('lhelp').textContent = boss ? 'Send the link, or have others open this page and type the code. Keep this page open: your device runs the game.' : room.joining ? 'Connecting to the host…' : 'The game starts when the host deals.';
 }
 function fill(el, lo, hi, v) { el.innerHTML = Array.from({length: hi - lo + 1}, (_, i) => `<option>${lo + i}</option>`).join(''); el.value = String(v); }
@@ -274,7 +279,7 @@ let people = store.get('names'); people = Array.isArray(people) && people.length
 function drawNames() {
   $('names').innerHTML = people.map((n, i) => `<div class="row"><label>Player ${i + 1}<input id="n${i}" maxlength="14" autocomplete="off" value="${esc(n)}"></label>${people.length > 1 ? `<button data-drop="${i}" aria-label="Remove player ${i + 1}">Remove</button>` : ''}</div>`).join('');
   $('addName').hidden = people.length > 7;
-  const lo = Math.max(0, 3 - people.length), hi = 8 - people.length; fill($('bots'), lo, hi, Math.min(hi, Math.max(lo, Number($('bots').value) || 0)));
+  const lo = Math.max(0, 3 - people.length), hi = 8 - people.length; fill($('bots'), lo, hi, bots('bots', lo, hi));
 }
 $('code').onkeydown = e => { if (e.key === 'Enter') $('join').click(); };
 $('names').oninput = e => { people[Number(e.target.id.slice(1))] = e.target.value; };

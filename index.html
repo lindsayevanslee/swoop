@@ -4,9 +4,14 @@
 <meta charset="utf-8">
 <title>Swoop card game</title>
 <meta name="description" content="Swoop, a card game for 3 to 8 players. Share one device or join from your own with a code.">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src wss://broker.emqx.io:8084 wss://broker.hivemq.com:8884 wss://test.mosquitto.org:8081; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; manifest-src 'self'; connect-src wss://broker.emqx.io:8084 wss://broker.hivemq.com:8884 wss://test.mosquitto.org:8081; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0c6670">
+<meta name="apple-mobile-web-app-title" content="Swoop">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
+<link rel="icon" type="image/svg+xml" href="icon.svg">
+<link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@600;800&display=swap">
 <style>
 /* Kingfisher over a pond: teal water, orange breast, cream cards. One palette in both themes. */
@@ -38,7 +43,8 @@ main{max-width:860px;margin:auto;padding:12px 16px 24px}
 .row{display:flex;gap:8px;align-items:end}.row>*{flex:1}.row>button{flex:none}
 #names{display:grid;gap:8px}#code{text-transform:uppercase}#join{background:var(--water)}#join.go{background:var(--hot)}#host:not(.go){background:var(--water)}
 .err{color:#ffd2b8}.err:empty{display:none}
-#opts{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr))}
+#opts{background:var(--cream);color:var(--ink);border-radius:20px;padding:14px 18px 16px;margin-bottom:12px;display:grid;gap:8px}
+#opts h2{font-size:20px}#opts p{margin:0;font-size:14px}#opts label{display:grid;grid-template-columns:2fr 3fr;gap:10px;align-items:center;font-size:15px;font-weight:800;line-height:1.2}#opts select{padding:8px 6px;font-weight:600;background:#fff;border:2px solid var(--water)}
 </style>
 <svg class="hero" viewBox="0 0 800 260" preserveAspectRatio="xMidYMid slice" role="img" aria-label="A kingfisher diving at a pile of cards on a pond">
 <defs><linearGradient id="sky" x2="0" y2="1"><stop stop-color="#ffb27a"/><stop offset="1" stop-color="#ffdcb0"/></linearGradient></defs>
@@ -52,6 +58,8 @@ main{max-width:860px;margin:auto;padding:12px 16px 24px}
 </svg>
 <h1>Swoop</h1>
 <p>Get rid of all your cards first. Make four of a kind, or play a Swoop card, and the whole pile is gone.</p>
+<section id="opts" aria-labelledby="oh"><h2 id="oh">Game settings</h2><p>Only the person starting the game needs these.</p><label>Play to<select id="target"><option value="500">500 points</option><option value="350">350 points</option><option value="250">250 points</option><option value="0">One round each</option><option value="1">A single round</option></select></label>
+<label>If nothing is low enough<select id="strict"><option value="1">Take pile, turn ends</option><option value="0">Take pile, then play</option></select></label></section>
 <section class="main"><h2>Play with a code</h2><p>Everyone plays on their own device, on any network. No accounts needed.</p>
 <label>Your name<input id="me" maxlength="14" autocomplete="off"></label>
 <div class="two"><div><h3>Have a code?</h3><div class="row"><label>Game code<input id="code" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false"></label><button id="join">Join</button></div></div>
@@ -61,8 +69,6 @@ main{max-width:860px;margin:auto;padding:12px 16px 24px}
 <div id="names"></div><button id="addName">Add a person</button>
 <label>Computer players<select id="bots"></select></label>
 <p class="err" id="errL" role="alert"></p><button class="go" id="startL">Deal the cards</button></details>
-<details><summary>Game settings</summary><p>These apply to games you start, either way.</p><div id="opts"><label>Play to<select id="target"><option value="500">500 points</option><option value="350">350 points</option><option value="250">250 points</option><option value="0">One round each</option><option value="1">A single round</option></select></label>
-<label>If nothing is low enough<select id="strict"><option value="1">Take the pile, turn ends</option><option value="0">Take the pile, then play</option></select></label></div></details>
 <button data-rules>How to play</button>
 </main>
 
@@ -156,6 +162,6 @@ dialog ul{padding-left:20px;margin:0}dialog li{margin:7px 0}
 <script src="net.js?v=6"></script>
 <script src="sound.js?v=6"></script>
 <script src="birds.js?v=6"></script>
-<script src="app.js?v=6"></script>
+<script src="app.js?v=7"></script>
 </body>
 </html>
