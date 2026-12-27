@@ -1,0 +1,275 @@
+'use strict';
+{
+const $ = id => document.getElementById(id), S = Swoop;
+const esc = t => String(t).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+const store = {get(k) { try { return JSON.parse(localStorage.getItem('swoop.' + k)); } catch { return null; } }, set(k, v) { try { v === null ? localStorage.removeItem('swoop.' + k) : localStorage.setItem('swoop.' + k, JSON.stringify(v)); } catch {} }};
+const clean = t => String(t || '').replace(/[\u0000-\u001f\u200b-\u200f\u202a-\u202e]/g, '').trim().slice(0, 14);
+const rid = (n, abc) => [...crypto.getRandomValues(new Uint8Array(n))].map(x => abc[x % abc.length]).join('');
+const SUIT = {S: '♠\uFE0E', H: '♥\uFE0E', D: '♦\uFE0E', C: '♣\uFE0E'};
+const NAME = {A: 'ace', 2: 'two', 3: 'three', 4: 'four', 5: 'five', 6: 'six', 7: 'seven', 8: 'eight', 9: 'nine', 10: '10', J: 'jack', Q: 'queen', K: 'king', JK: 'joker'};
+const many = (k, r) => k === 1 ? (/^(A|8)$/.test(r) ? 'an ' : 'a ') + NAME[r] : k + ' ' + NAME[r] + (r === '6' ? 'es' : 's');
+const cardsN = n => n + (n === 1 ? ' card' : ' cards');
+const BIRDS = [['#1674c4','#ff8142','#14282b'],['#22292e','#ffffff','#ff6a2b'],['#8a5a34','#f3dcb4','#e8a13a'],['#8fa3b3','#eef4f7','#f2b632'],['#c8281e','#3a1512','#f7a035'],['#f29ab0','#ffd9e2','#22292e'],['#f4c92e','#fff3b8','#d9581e'],['#6b4aa0','#d9c9f2','#ffc04a']];
+const BOTS = ['Puffin', 'Owl', 'Heron', 'Cardinal', 'Flamingo', 'Canary', 'Starling'];
+const face = i => { const [a, b, k] = BIRDS[i % 8]; return `<svg viewBox="0 0 60 54" aria-hidden="true"><path fill="${a}" d="M8 54Q2 8 30 6t22 48z"/><path fill="${a}" d="M24 10Q22 0 32 0q-2 6 4 10z"/><path fill="${b}" d="M14 34q0-16 16-10 16-6 16 10-2 14-16 14T14 34z"/><path fill="${k}" d="M23 33h14L30 45z"/><circle cx="21" cy="28" r="5" fill="#fff"/><circle cx="39" cy="28" r="5" fill="#fff"/><circle cx="22" cy="28" r="2.8" fill="#14282b"/><circle cx="38" cy="28" r="2.8" fill="#14282b"/></svg>`; };
+
+// G: the game on screen. seats: [{name, bot, id}], in the engine's player order.
+let G = null, sel = [], slot = null, unlocked = null, seen = 0, timer = 0, err = '';
+let cid = store.get('cid'); if (!/^[a-z0-9]{16}$/.test(cid)) store.set('cid', cid = rid(16, 'abcdefghijklmnopqrstuvwxyz012345'));
+const humans = () => G.seats.map((x, i) => i).filter(i => !G.seats[i].bot);
+const live = () => G.s.phase === 'play' || G.s.phase === 'flip';
+function view() {
+  if (G.code) return G.me;
+  const h = humans(); if (h.length === 1) return h[0];
+  if (!G.seats[G.s.turn].bot) seen = G.s.turn;
+  return h.includes(seen) ? seen : h[0];
+}
+const shown = () => !!G.code || humans().length === 1 || unlocked === G.s.turn;
+const mine = () => live() && G.sent !== G.rev && G.s.turn === view() && shown();
+function show(id) { for (const x of ['setup', 'lobby', 'game']) $(x).hidden = x !== id; }
+
+// ---------- drawing ----------
+const cls = c => 'c' + (/[HD]/.test(c.s) ? ' r' : '') + (S.special(c.r) ? ' sp' : '');
+const inner = c => c.r === 'JK' ? 'Jo<small>★</small>' : c.r + `<small>${SUIT[c.s]}</small>`;
+const SN = {S: 'spades', H: 'hearts', D: 'diamonds', C: 'clubs'};
+const label = c => c.r === 'JK' ? 'joker' : NAME[c.r] + ' of ' + SN[c.s];
+const btn = (c, on) => `<button class="${cls(c)}${sel.includes(c.id) ? ' sel' : ''}" data-id="${c.id}" aria-label="${label(c)}" aria-pressed="${sel.includes(c.id)}"${on ? '' : ' disabled'}>${inner(c)}</button>`;
+function describe(e) {
+  if (!e) return '';
+  const w = e.who === view() && shown() ? 'You' : esc(G.seats[e.who].name);
+  if (e.type === 'flip') return `${w} flipped a mystery card: ${many(1, e.r)}.`;
+  if (e.type === 'take') return `${w} took ${cardsN(e.took)}${e.r ? ' after flipping ' + many(1, e.r) : ''}.`;
+  return `${w} ${e.took ? `took ${cardsN(e.took)}, then ` : ''}played ${many(e.k, e.r)}${e.swoop ? ' and swooped' : ''}.`;
+}
+function render() {
+  const s = G.s, v = view(), p = s.players[v], on = mine(), focus = document.activeElement?.dataset?.id;
+  const order = G.seats.map((_, i) => (v + i) % s.n).slice(1);
+  $('opps').innerHTML = order.map(i => {
+    const q = s.players[i];
+    return `<div class="opp${live() && s.turn === i ? ' on' : ''}">${face(i)}<b>${esc(G.seats[i].name)}</b>${q.hand.length} in hand<div class="mini">${q.up.map((c, k) => c ? `<i class="${/[HD]/.test(c.s) ? 'r' : ''}">${c.r === 'JK' ? '★' : c.r}</i>` : q.down[k] ? '<i class="bk"></i>' : '<i class="no"></i>').join('')}</div></div>`;
+  }).join('');
+  $('pile').innerHTML = [...s.pile.slice(-4), ...(s.flip ? [s.flip] : [])].map((c, i, a) => `<div class="${cls(c)}" style="${s.flip && i === a.length - 1 ? 'margin-left:14px;box-shadow:0 0 0 4px var(--hot)' : ''}">${inner(c)}</div>`).join('');
+  const k = s.pile.length ? S.run(s) : 0;
+  $('cnt').textContent = s.pile.length ? cardsN(s.pile.length) + (k > 1 ? `, ${k} of a kind` : '') : 'Empty: play anything';
+  const t = G.seats[s.turn];
+  if (G.note) { $('cnt').textContent = G.note; }
+  $('say').innerHTML = [describe(s.last), live() ? (on ? '<b>Your turn.</b>' : `<b>${esc(t.name)}’s turn.</b>`) : ''].join(' ');
+  const table = `<div class="set">${p.up.map((c, i) => c ? btn(c, on) : p.down[i] ? `<button class="c bk${slot === i ? ' sel' : ''}" data-slot="${i}" aria-label="Mystery card" ${on && S.canFlip(s, i) ? '' : 'disabled'}></button>` : '<span class="c no"></span>').join('')}</div>`;
+  let hand;
+  if (shown()) {
+    const g = {}; for (const c of p.hand) (g[c.r] ??= []).push(c);
+    const ord = r => r === 'JK' ? 99 : r === '10' ? 98 : S.VAL[r];
+    hand = `<div class="hand">${Object.keys(g).sort((a, b) => ord(a) - ord(b)).map(r => `<div class="g">${g[r].map(c => btn(c, on)).join('')}</div>`).join('')}</div>`;
+  } else if (live() && !t.bot) hand = `<div class="cover"><div class="big">Pass to ${esc(t.name)}</div><button class="go" id="reveal">I’m ${esc(t.name)}, show my cards</button></div>`;
+  else hand = `<div class="cover">${cardsN(p.hand.length)} in hand, hidden</div>`;
+  $('mine').innerHTML = `<h2>${face(v)}${esc(G.seats[v].name)}</h2>${table}${hand}`;
+  drawAct(on);
+  if (focus) document.querySelector(`#mine [data-id="${Number(focus)}"]`)?.focus({preventScroll: true});
+}
+function drawAct(on) {
+  const s = G.s, a = $('act'); a.hidden = !shown();
+  if (!on) { a.innerHTML = `<button disabled>${live() ? 'Waiting for ' + esc(G.seats[s.turn].name) : 'Round over'}</button>`; if (!live()) a.innerHTML = '<button class="go" id="seeScores">See scores</button>'; return; }
+  let text = 'Choose your cards', ok = false;
+  if (slot !== null) { text = 'Flip mystery card'; ok = true; }
+  else if (sel.length) {
+    const why = S.check(s, sel); ok = !why;
+    if (ok) {
+      const r = S.open(s, s.turn).find(c => c.id === sel[0]).r, h = S.higher(s, r);
+      const sw = S.special(r) || sel.length + (!h && s.pile.length && S.top(s).r === r ? S.run(s) : 0) === 4;
+      text = h && s.strict ? 'Too high: take the pile' : (h ? `Take ${cardsN(s.pile.length)}, ${sw ? 'swoop with' : 'play'} ` : sw ? 'Swoop with ' : 'Play ') + many(sel.length, r);
+    } else text = why;
+  }
+  a.innerHTML = `<button class="go" id="play"${ok ? '' : ' disabled'}>${text}</button>` + (s.strict && s.phase === 'play' && s.pile.length ? '<button id="take">Take the pile</button>' : '');
+}
+function swoopFx() {
+  $('fx').innerHTML = '<svg viewBox="-20 -180 200 190"><use href="#king"/></svg><div class="big">Swoop!</div>';
+  const mineFx = $('fx').firstChild; setTimeout(() => { if ($('fx').firstChild === mineFx) $('fx').innerHTML = ''; }, 1350);
+}
+function showScores() {
+  const s = G.s, end = !live(), low = Math.min(...s.scores), over = s.phase === 'gameEnd';
+  const champs = G.seats.filter((_, i) => s.scores[i] === low).map(x => x.name);
+  $('sh').textContent = over ? champs.join(' and ') + (champs.length > 1 ? ' tie for the win' : ' wins the game') : end ? G.seats[s.winner].name + ' went out' : 'Scores';
+  $('sb').innerHTML = '<span></span><span>Round</span><span>Total</span>' + G.seats.map((x, i) => [x, i]).sort((a, b) => s.scores[a[1]] - s.scores[b[1]]).map(([x, i]) => `<b>${esc(x.name)}</b><span>${end ? '+' + s.gained[i] : '–'}</span><span><b>${s.scores[i]}</b></span>`).join('');
+  const boss = !G.code || G.host;
+  $('sbtn').innerHTML = (end ? boss ? `<button class="go" id="next">${over ? 'Play again' : 'Deal round ' + (s.round + 1)}</button>` : `<p>Waiting for ${esc(G.seats[0].name)} to deal.</p>` : '') + '<button data-close>Close</button>';
+  if (!$('scores').open) $('scores').showModal();
+}
+
+// ---------- playing ----------
+function changed(old) {
+  const s = G.s;
+  sel = s.flip && mine() ? S.matching(s, s.flip.r) : []; slot = null;
+  render();
+  if (s.last?.swoop && s.moves !== old) swoopFx();
+  schedule();
+}
+function move(a) {
+  if (G.code && !G.host) { G.sent = G.rev; link.act(G.rev, a); render(); return; } // the host checks and plays it
+  const s = G.s, who = s.turn, old = s.moves;
+  try { S.act(s, a); } catch (e) { $('say').textContent = e.message; return; }
+  if (s.turn !== who || !live()) unlocked = null;
+  G.rev++; save(); changed(old);
+}
+function schedule() {
+  clearTimeout(timer);
+  if (!live()) { timer = setTimeout(showScores, G.s.last?.swoop ? 1400 : 700); return; }
+  if ($('scores').open) $('scores').close();
+  if (!G.seats[G.s.turn].bot) return;
+  if (G.code && !G.host) return; // the host's device moves the computers
+  const wait = 1250, rev = G.rev;
+  timer = setTimeout(function go() {
+    if (!G || G.rev !== rev) return;
+    if (!G.code && document.querySelector('dialog[open]')) { timer = setTimeout(go, 500); return; }
+    move(S.choose(G.s));
+  }, wait);
+}
+function save() { G.code ? push() : store.set('local', {seats: G.seats, s: G.s}); }
+function startLocal(seats, s) {
+  G = {seats, s, rev: 0, code: null}; unlocked = null; show('game'); scrollTo(0, 0); save(); changed(G.s.moves);
+}
+const options = () => ({target: Number($('target').value), strict: $('strict').value === '1'});
+const botSeats = (k, from) => Array.from({length: k}, (_, i) => ({name: BOTS[(from + i - 1 + 7) % 7], bot: true, id: ''}));
+
+// ---------- online: the host's device runs the game; the others see only their own view ----------
+let link = null, room = null, busy = false, lock = null;
+const N = SwoopNet, CODE = N.CODE;
+const awake = async () => { try { if (document.visibilityState === 'visible' && room) lock = await navigator.wakeLock?.request('screen'); } catch {} };
+document.addEventListener('visibilitychange', awake);
+const note = m => { $('errO').textContent = $('errB').textContent = m; if (G) { G.note = m; render(); } };
+function push() {
+  store.set('host', {code: G.code, target: G.s.target, strict: G.s.strict, people: link.room.people(), seats: G.seats, s: G.s, rev: G.rev});
+  link.room.deal(G);
+}
+function leave() {
+  link?.close(); link = null; room = null; G = null; clearTimeout(timer); store.set('online', null); store.set('host', null);
+  lock?.release?.().catch(() => {}); history.replaceState(null, '', location.pathname);
+  document.querySelectorAll('dialog[open]').forEach(d => d.close()); show('setup');
+}
+function enterLobby(r) { room = r; history.replaceState(null, '', '#game-' + r.code); $('errO').textContent = $('errB').textContent = ''; show('lobby'); drawLobby(); awake(); }
+function drawLobby() {
+  if (!room || G) return;
+  const boss = room.host, names = room.names;
+  $('lcode').textContent = room.code;
+  $('lseats').innerHTML = names.map((x, i) => `<li>${face(i)}<b>${esc(x)}</b>${i === room.me ? ' (you)' : ''}</li>`).join('');
+  $('lbotsL').hidden = $('begin').hidden = $('invite').hidden = !boss;
+  const lo = Math.max(0, 3 - names.length), hi = 8 - names.length;
+  fill($('lbots'), lo, hi, Math.min(hi, Math.max(lo, Number($('lbots').value) || 0)));
+  $('lhelp').textContent = boss ? 'Send the link, or have others open this page and type the code. Keep this page open: your device runs the game.' : 'You’re in. The game starts when the host deals.';
+}
+function fill(el, lo, hi, v) { el.innerHTML = Array.from({length: hi - lo + 1}, (_, i) => `<option>${lo + i}</option>`).join(''); el.value = String(v); }
+const hostEvents = {
+  people(names) { if (room) { room.names = names; drawLobby(); } },
+  act(seat, rev, a) { if (G && live() && rev === G.rev && seat === G.s.turn) move(a); else if (G) link.room.deal(G); },
+  note
+};
+async function guard(f) {
+  if (busy) return; busy = true; $('errO').textContent = 'Connecting…';
+  try { await f(); } catch (e) { $('errO').textContent = e.message; } finally { busy = false; }
+}
+$('host').onclick = () => guard(async () => {
+  const name = clean($('me').value) || 'Player'; store.set('me', name);
+  link = await N.host({people: [{name, key: ''}], on: hostEvents});
+  enterLobby({code: link.code, host: true, me: 0, names: [name], ...options()});
+});
+$('join').onclick = () => {
+  const code = $('code').value.trim().toUpperCase(), name = clean($('me').value) || 'Player'; store.set('me', name);
+  if (!CODE.test(code)) { $('errO').textContent = 'Type the six-letter code.'; return; }
+  enter(code, name);
+};
+function enter(code, name) {
+  link?.close(); $('errO').textContent = 'Connecting…';
+  link = N.join({code, key: cid, name, on: {
+    lobby(m) { store.set('online', code); const names = m.names.map(x => clean(x) || 'Player'); if (G) return; enterLobby({code, host: false, me: m.me, names}); },
+    game(m) {
+      store.set('online', code);
+      if (G && m.rev < G.rev) return;
+      const first = !G, old = G ? G.s.moves : m.s.moves, same = G && G.rev === m.rev;
+      const seats = m.seats.map(x => ({name: clean(x.name) || 'Player', bot: x.bot}));
+      G = {seats, s: m.s, rev: m.rev, code, host: false, me: m.me}; room = {code}; awake();
+      if (first) { history.replaceState(null, '', '#game-' + code); $('errO').textContent = ''; show('game'); scrollTo(0, 0); }
+      if (same) render(); else changed(old);
+    },
+    note,
+    stop(m) { leave(); $('errO').textContent = m; }
+  }});
+}
+$('begin').onclick = () => {
+  const names = link.room.people().map(x => x.name), k = Math.min(8 - names.length, Number($('lbots').value));
+  if (names.length + k < 3) { $('errB').textContent = 'Swoop needs at least three players. Add a computer.'; return; }
+  const seats = [...names.map(name => ({name, bot: false})), ...botSeats(k, names.length)];
+  link.room.started = true;
+  G = {seats, s: S.newGame({n: seats.length, target: room.target, strict: room.strict}), rev: 1, code: room.code, host: true, me: 0};
+  show('game'); scrollTo(0, 0); save(); changed(0);
+};
+$('invite').onclick = async () => {
+  const url = location.origin + location.pathname + '#game-' + room.code;
+  try { if (navigator.share) await navigator.share({title: 'Swoop', text: 'Join my Swoop game', url}); else { await navigator.clipboard.writeText(url); $('invite').textContent = 'Link copied'; setTimeout(() => { $('invite').textContent = 'Send invite link'; }, 2000); } }
+  catch (e) { if (e.name !== 'AbortError') $('errB').textContent = url; }
+};
+$('lleave').onclick = leave;
+function resumeHost(d) {
+  guard(async () => {
+    G = {seats: d.seats.map(x => ({name: clean(x.name) || 'Player', bot: x.bot === true})), s: d.s, rev: d.rev, code: d.code, host: true, me: 0};
+    room = {code: d.code, host: true}; history.replaceState(null, '', '#game-' + d.code); show('game'); note('Reopening the game for the others…');
+    link = N.reopen({code: d.code, people: d.people, on: hostEvents}); push(); awake(); changed(G.s.moves);
+  });
+}
+
+// ---------- setup form and events ----------
+let people = store.get('names'); people = Array.isArray(people) && people.length ? people.slice(0, 8).map(clean) : ['', ''];
+function drawNames() {
+  $('names').innerHTML = people.map((n, i) => `<div class="row"><label>Player ${i + 1}<input id="n${i}" maxlength="14" autocomplete="off" value="${esc(n)}"></label>${people.length > 1 ? `<button data-drop="${i}" aria-label="Remove player ${i + 1}">Remove</button>` : ''}</div>`).join('');
+  $('addName').hidden = people.length > 7;
+  const lo = Math.max(0, 3 - people.length), hi = 8 - people.length; fill($('bots'), lo, hi, Math.min(hi, Math.max(lo, Number($('bots').value) || 0)));
+}
+$('names').oninput = e => { people[Number(e.target.id.slice(1))] = e.target.value; };
+$('names').onclick = e => { const b = e.target.closest('[data-drop]'); if (b) { people.splice(Number(b.dataset.drop), 1); drawNames(); } };
+$('addName').onclick = () => { people.push(''); drawNames(); $('n' + (people.length - 1)).focus(); };
+$('startL').onclick = () => {
+  store.set('names', people);
+  const seats = [...people.map((n, i) => ({name: clean(n) || 'Player ' + (i + 1), bot: false, id: ''})), ...botSeats(Number($('bots').value), people.length)];
+  startLocal(seats, S.newGame({n: seats.length, ...options()}));
+};
+$('mine').onclick = e => {
+  if (e.target.id === 'reveal') { unlocked = G.s.turn; sel = G.s.flip ? S.matching(G.s, G.s.flip.r) : []; render(); return; }
+  const b = e.target.closest('button'); if (!b || !mine()) return;
+  const s = G.s;
+  if (b.dataset.slot) { const i = Number(b.dataset.slot); slot = slot === i ? null : i; sel = []; render(); return; }
+  if (!b.dataset.id) return;
+  const id = Number(b.dataset.id), pool = S.open(s, s.turn), c = pool.find(x => x.id === id), cur = pool.find(x => x.id === sel[0]);
+  slot = null;
+  if (sel.includes(id)) sel = sel.filter(x => x !== id);
+  else if (cur && cur.r === c.r) sel = [...sel, id];
+  else if (s.flip) return;
+  else sel = S.special(c.r) ? [id] : [id, ...S.matching(s, c.r).filter(x => x !== id)].slice(0, S.maxOf(s, c.r)); // first tap picks up every match that fits
+  render();
+};
+$('act').onclick = e => {
+  if (e.target.id === 'seeScores') return showScores();
+  if (!mine()) return;
+  if (e.target.id === 'play') move(slot !== null ? {do: 'flip', slot} : {do: 'play', ids: sel});
+  if (e.target.id === 'take') move({do: 'take'});
+};
+$('sbtn').onclick = e => {
+  if (e.target.id !== 'next' || live()) return;
+  const s = G.s;
+  if (s.phase === 'gameEnd') G.s = S.newGame({n: s.n, target: s.target, strict: s.strict}); else S.nextRound(s);
+  $('scores').close(); unlocked = null; G.rev++; save(); changed(0);
+};
+$('bscore').onclick = showScores;
+$('bmenu').onclick = () => { $('mcode').textContent = G.code ? 'Game code ' + G.code + (G.host ? '. Keep this page open: your device runs the game.' : '. To come back, open this page on the same device.') : ''; $('mstand').hidden = !(G.code && G.host && live() && !G.seats[G.s.turn].bot); $('menu').showModal(); };
+$('mstand').onclick = () => { $('menu').close(); if (live()) move(S.choose(G.s)); };
+$('mquit').onclick = () => { if (!G.code) store.set('local', null); leave(); };
+document.addEventListener('click', e => {
+  if (e.target.closest('[data-close]')) e.target.closest('dialog').close();
+  if (e.target.closest('[data-rules]')) { const st = G ? G.s.strict : options().strict; $('rhigh').textContent = st ? 'If you can’t play low enough, take the whole pile and lose your turn.' : 'If your card is higher than the top of the pile, you take the whole pile first, then play your card to start a new one.'; $('rules').showModal(); }
+});
+
+$('me').value = clean(store.get('me')); fill($('bots'), 1, 6, 1); drawNames();
+const invite = (location.hash.match(/^#game-([A-HJ-NP-Z]{6})$/) || [])[1], last = store.get('online'), saved = store.get('local'), hosted = store.get('host');
+if (invite) $('code').value = invite;
+if (hosted && CODE.test(hosted.code) && (!invite || invite === hosted.code) && S.valid(hosted.s) && Number.isInteger(hosted.rev) && Array.isArray(hosted.seats) && hosted.seats.length === hosted.s.n && N.validPeople(hosted.people)) resumeHost(hosted);
+else if (CODE.test(last) && (!invite || invite === last)) enter(last, clean(store.get('me')) || 'Player');
+else if (!invite && saved && S.valid(saved.s) && Array.isArray(saved.seats) && saved.seats.length === saved.s.n && saved.seats.some(x => x && !x.bot)) startLocal(saved.seats.map(x => ({name: clean(x.name) || 'Player', bot: x.bot === true, id: ''})), saved.s);
+else if (invite) $('me').focus();
+}
