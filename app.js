@@ -5,9 +5,12 @@ const esc = t => String(t).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';'
 const store = {get(k) { try { return JSON.parse(localStorage.getItem('swoop.' + k)); } catch { return null; } }, set(k, v) { try { v === null ? localStorage.removeItem('swoop.' + k) : localStorage.setItem('swoop.' + k, JSON.stringify(v)); } catch {} }};
 const clean = t => String(t || '').replace(/[\u0000-\u001f\u200b-\u200f\u202a-\u202e]/g, '').trim().slice(0, 14);
 const rid = (n, abc) => [...crypto.getRandomValues(new Uint8Array(n))].map(x => abc[x % abc.length]).join('');
-const SUIT = {S: '♠\uFE0E', H: '♥\uFE0E', D: '♦\uFE0E', C: '♣\uFE0E'};
-const NAME = {A: 'ace', 2: 'two', 3: 'three', 4: 'four', 5: 'five', 6: 'six', 7: 'seven', 8: 'eight', 9: 'nine', 10: '10', J: 'jack', Q: 'queen', K: 'king', JK: 'joker'};
-const many = (k, r) => k === 1 ? (/^(A|8)$/.test(r) ? 'an ' : 'a ') + NAME[r] : k + ' ' + NAME[r] + (r === '6' ? 'es' : 's');
+const NAME = {1: 'one', 2: 'two', 3: 'three', 4: 'four', 5: 'five', 6: 'six', 7: 'seven', 8: 'eight', 9: 'nine', 10: 'ten', 11: 'eleven', 12: 'twelve', SW: 'Swoop card'};
+const many = (k, r) => k === 1 ? (/^(8|11)$/.test(r) ? 'an ' : 'a ') + NAME[r] : k + ' ' + NAME[r] + (r === '6' ? 'es' : 's');
+// One colour per number, so matches are easy to spot.
+const INK = {1: '#c8281e', 2: '#1565b3', 3: '#8a3fa0', 4: '#0b7a70', 5: '#b34700', 6: '#33408f', 7: '#b0215f', 8: '#4c6b12', 9: '#7a4a1e', 10: '#14282b', 11: '#8c1d18', 12: '#0a4f8f'};
+const ink = r => S.special(r) ? '' : `color:${INK[r]};`;
+const digits = r => r === '6' || r === '9' ? `<u>${r}</u>` : r;
 const cardsN = n => n + (n === 1 ? ' card' : ' cards');
 const BIRDS = [['#1674c4','#ff8142','#14282b'],['#22292e','#ffffff','#ff6a2b'],['#8a5a34','#f3dcb4','#e8a13a'],['#8fa3b3','#eef4f7','#f2b632'],['#c8281e','#3a1512','#f7a035'],['#f29ab0','#ffd9e2','#22292e'],['#f4c92e','#fff3b8','#d9581e'],['#6b4aa0','#d9c9f2','#ffc04a']];
 const BOTS = ['Puffin', 'Owl', 'Heron', 'Cardinal', 'Flamingo', 'Canary', 'Starling'];
@@ -29,36 +32,34 @@ const mine = () => live() && G.sent !== G.rev && G.s.turn === view() && shown();
 function show(id) { for (const x of ['setup', 'lobby', 'game']) $(x).hidden = x !== id; }
 
 // ---------- drawing ----------
-const cls = c => 'c' + (/[HD]/.test(c.s) ? ' r' : '') + (S.special(c.r) ? ' sp' : '');
-const inner = c => c.r === 'JK' ? 'Jo<small>★</small>' : c.r + `<small>${SUIT[c.s]}</small>`;
-const SN = {S: 'spades', H: 'hearts', D: 'diamonds', C: 'clubs'};
-const label = c => c.r === 'JK' ? 'joker' : NAME[c.r] + ' of ' + SN[c.s];
-const btn = (c, on) => `<button class="${cls(c)}${sel.includes(c.id) ? ' sel' : ''}" data-id="${c.id}" aria-label="${label(c)}" aria-pressed="${sel.includes(c.id)}"${on ? '' : ' disabled'}>${inner(c)}</button>`;
+const cls = c => 'c' + (S.special(c.r) ? ' sp' : '');
+const inner = c => S.special(c.r) ? '<svg viewBox="-20 -180 200 190" aria-hidden="true"><use href="#king"/></svg><small>Swoop</small>' : digits(c.r);
+const btn = (c, on) => `<button class="${cls(c)}${sel.includes(c.id) ? ' sel' : ''}${on && !sel.includes(c.id) && S.check(G.s, G.s.flip ? [...new Set([G.s.flip.id, c.id])] : [c.id]) ? ' dim' : ''}" style="${ink(c.r)}" data-id="${c.id}" aria-label="${NAME[c.r]}" aria-pressed="${sel.includes(c.id)}"${on ? '' : ' disabled'}>${inner(c)}</button>`;
 function describe(e) {
   if (!e) return '';
   const w = e.who === view() && shown() ? 'You' : esc(G.seats[e.who].name);
   if (e.type === 'flip') return `${w} flipped a mystery card: ${many(1, e.r)}.`;
-  if (e.type === 'take') return `${w} took ${cardsN(e.took)}${e.r ? ' after flipping ' + many(1, e.r) : ''}.`;
-  return `${w} ${e.took ? `took ${cardsN(e.took)}, then ` : ''}played ${many(e.k, e.r)}${e.swoop ? ' and swooped' : ''}.`;
+  if (e.type === 'take') return `${w} showed ${many(1, e.r)} and took ${cardsN(e.took)}.`;
+  return `${w} ${e.took ? `took ${cardsN(e.took)}, then ` : ''}played ${many(e.k, e.r)}${e.swoop && !S.special(e.r) ? ' and swooped' : ''}.`;
 }
 function render() {
   const s = G.s, v = view(), p = s.players[v], on = mine(), focus = document.activeElement?.dataset?.id;
   const order = G.seats.map((_, i) => (v + i) % s.n).slice(1);
   $('opps').innerHTML = order.map(i => {
     const q = s.players[i];
-    return `<div class="opp${live() && s.turn === i ? ' on' : ''}">${face(i)}<b>${esc(G.seats[i].name)}</b>${q.hand.length} in hand<div class="mini">${q.up.map((c, k) => c ? `<i class="${/[HD]/.test(c.s) ? 'r' : ''}">${c.r === 'JK' ? '★' : c.r}</i>` : q.down[k] ? '<i class="bk"></i>' : '<i class="no"></i>').join('')}</div></div>`;
+    return `<div class="opp${live() && s.turn === i ? ' on' : ''}">${face(i)}<b>${esc(G.seats[i].name)}</b>${q.hand.length} in hand<div class="mini">${q.up.map((c, k) => c ? `<i class="${S.special(c.r) ? 'sw' : ''}" style="${ink(c.r)}">${S.special(c.r) ? 'S' : digits(c.r)}</i>` : q.down[k] ? '<i class="bk"></i>' : '<i class="no"></i>').join('')}</div></div>`;
   }).join('');
-  $('pile').innerHTML = [...s.pile.slice(-4), ...(s.flip ? [s.flip] : [])].map((c, i, a) => `<div class="${cls(c)}" style="${s.flip && i === a.length - 1 ? 'margin-left:14px;box-shadow:0 0 0 4px var(--hot)' : ''}">${inner(c)}</div>`).join('');
+  $('pile').innerHTML = [...s.pile.slice(-4), ...(s.flip ? [s.flip] : [])].map((c, i, a) => `<div class="${cls(c)}" style="${ink(c.r)}${s.flip && i === a.length - 1 ? 'margin-left:14px;box-shadow:0 0 0 4px var(--hot)' : ''}">${inner(c)}</div>`).join('');
   const k = s.pile.length ? S.run(s) : 0;
   $('cnt').textContent = s.pile.length ? cardsN(s.pile.length) + (k > 1 ? `, ${k} of a kind` : '') : 'Empty: play anything';
   const t = G.seats[s.turn];
   if (G.note) { $('cnt').textContent = G.note; }
-  $('say').innerHTML = [describe(s.last), live() ? (on ? '<b>Your turn.</b>' : `<b>${esc(t.name)}’s turn.</b>`) : ''].join(' ');
+  $('say').innerHTML = [describe(s.last), live() ? (on ? s.strict && s.phase === 'play' && S.stuck(s) ? '<b>Nothing low enough. Pick a card to show, then take the pile' + ([0, 1, 2, 3].some(i => S.canFlip(s, i)) ? ', or try a mystery card' : '') + '.</b>' : '<b>Your turn.</b>' : `<b>${esc(t.name)}’s turn.</b>`) : ''].join(' ');
   const table = `<div class="set">${p.up.map((c, i) => c ? btn(c, on) : p.down[i] ? `<button class="c bk${slot === i ? ' sel' : ''}" data-slot="${i}" aria-label="Mystery card" ${on && S.canFlip(s, i) ? '' : 'disabled'}></button>` : '<span class="c no"></span>').join('')}</div>`;
   let hand;
   if (shown()) {
     const g = {}; for (const c of p.hand) (g[c.r] ??= []).push(c);
-    const ord = r => r === 'JK' ? 99 : r === '10' ? 98 : S.VAL[r];
+    const ord = r => S.special(r) ? 99 : S.VAL[r];
     hand = `<div class="hand">${Object.keys(g).sort((a, b) => ord(a) - ord(b)).map(r => `<div class="g">${g[r].map(c => btn(c, on)).join('')}</div>`).join('')}</div>`;
   } else if (live() && !t.bot) hand = `<div class="cover"><div class="big">Pass to ${esc(t.name)}</div><button class="go" id="reveal">I’m ${esc(t.name)}, show my cards</button></div>`;
   else hand = `<div class="cover">${cardsN(p.hand.length)} in hand, hidden</div>`;
@@ -75,11 +76,12 @@ function drawAct(on) {
     const why = S.check(s, sel); ok = !why;
     if (ok) {
       const r = S.open(s, s.turn).find(c => c.id === sel[0]).r, h = S.higher(s, r);
-      const sw = S.special(r) || sel.length + (!h && s.pile.length && S.top(s).r === r ? S.run(s) : 0) === 4;
-      text = h && s.strict ? 'Too high: take the pile' : (h ? `Take ${cardsN(s.pile.length)}, ${sw ? 'swoop with' : 'play'} ` : sw ? 'Swoop with ' : 'Play ') + many(sel.length, r);
+      const sw = S.special(r) || sel.length + (!h && s.pile.length && S.top(s).r === r ? S.run(s) : 0) >= 4;
+      text = h && s.strict ? `Show ${many(1, r)}, take ${cardsN(s.pile.length)}` : (h ? `Take ${cardsN(s.pile.length)}, ${sw ? 'swoop with' : 'play'} ` : sw ? 'Swoop with ' : 'Play ') + many(sel.length, r);
+      if (S.special(r)) text = 'Play the Swoop card';
     } else text = why;
   }
-  a.innerHTML = `<button class="go" id="play"${ok ? '' : ' disabled'}>${text}</button>` + (s.strict && s.phase === 'play' && s.pile.length ? '<button id="take">Take the pile</button>' : '');
+  a.innerHTML = `<button class="go" id="play"${ok ? '' : ' disabled'}>${text}</button>`;
 }
 function swoopFx() {
   $('fx').innerHTML = '<svg viewBox="-20 -180 200 190"><use href="#king"/></svg><div class="big">Swoop!</div>';
@@ -134,7 +136,7 @@ const botSeats = (k, from) => Array.from({length: k}, (_, i) => ({name: BOTS[(fr
 let link = null, room = null, busy = false, lock = null;
 const N = SwoopNet, CODE = N.CODE;
 const awake = async () => { try { if (document.visibilityState === 'visible' && room) lock = await navigator.wakeLock?.request('screen'); } catch {} };
-document.addEventListener('visibilitychange', awake);
+document.addEventListener('visibilitychange', () => { awake(); if (document.visibilityState === 'visible') link?.kick(); });
 const note = m => { $('errO').textContent = $('errB').textContent = m; if (G) { G.note = m; render(); } };
 function push() {
   store.set('host', {code: G.code, target: G.s.target, strict: G.s.strict, people: link.room.people(), seats: G.seats, s: G.s, rev: G.rev});
@@ -241,14 +243,13 @@ $('mine').onclick = e => {
   if (sel.includes(id)) sel = sel.filter(x => x !== id);
   else if (cur && cur.r === c.r) sel = [...sel, id];
   else if (s.flip) return;
-  else sel = S.special(c.r) ? [id] : [id, ...S.matching(s, c.r).filter(x => x !== id)].slice(0, S.maxOf(s, c.r)); // first tap picks up every match that fits
+  else sel = [id, ...S.matching(s, c.r).filter(x => x !== id)].slice(0, S.maxOf(s, c.r)); // first tap picks up every match that fits
   render();
 };
 $('act').onclick = e => {
   if (e.target.id === 'seeScores') return showScores();
   if (!mine()) return;
   if (e.target.id === 'play') move(slot !== null ? {do: 'flip', slot} : {do: 'play', ids: sel});
-  if (e.target.id === 'take') move({do: 'take'});
 };
 $('sbtn').onclick = e => {
   if (e.target.id !== 'next' || live()) return;
@@ -262,7 +263,7 @@ $('mstand').onclick = () => { $('menu').close(); if (live()) move(S.choose(G.s))
 $('mquit').onclick = () => { if (!G.code) store.set('local', null); leave(); };
 document.addEventListener('click', e => {
   if (e.target.closest('[data-close]')) e.target.closest('dialog').close();
-  if (e.target.closest('[data-rules]')) { const st = G ? G.s.strict : options().strict; $('rhigh').textContent = st ? 'If you can’t play low enough, take the whole pile and lose your turn.' : 'If your card is higher than the top of the pile, you take the whole pile first, then play your card to start a new one.'; $('rules').showModal(); }
+  if (e.target.closest('[data-rules]')) { const st = G ? G.s.strict : options().strict; $('rhigh').textContent = st ? 'If nothing you have is low enough, show one card, then take it and the whole pile into your hand. Your turn ends.' : 'If your card is higher than the top of the pile, you take the whole pile first, then play your card to start a new one.'; $('rules').showModal(); }
 });
 
 $('me').value = clean(store.get('me')); fill($('bots'), 1, 6, 1); drawNames();

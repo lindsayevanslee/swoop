@@ -24,7 +24,7 @@ test('a player is never sent another hand, a mystery card or the set-aside cards
 test('moves carry the seat of the connection, whatever the message claims', () => {
   const t = table(); start(t);
   t.r.receive(t.c[1], {t: 'act', seat: 0, rev: 1, a: {do: 'play', ids: [5]}}); A.deepEqual(t.acts, [[2, 1, {do: 'play', ids: [5]}]]);
-  t.r.receive(conn(), {t: 'act', rev: 1, a: {do: 'take'}}); A.equal(t.acts.length, 1, 'strangers cannot move');
+  t.r.receive(conn(), {t: 'act', rev: 1, a: {do: 'flip', slot: 0}}); A.equal(t.acts.length, 1, 'strangers cannot move');
 });
 test('junk messages are ignored', () => {
   const t = table(); start(t);
@@ -43,5 +43,46 @@ test('lobby: eight seats at most, leaving frees one', () => {
 test('a tampered view from the host is refused', () => {
   const s = S.newGame({n: 3}), m = {rev: 1, me: 1, seats: Array(3).fill({name: 'a', bot: false}), s: N.redact(s, 1)};
   A.ok(N.validView(m));
-  for (const f of [m => { m.s.players[1].hand[0].r = '<img>'; }, m => { m.s.players[0].hand[0] = '<b>'; }, m => { m.s.pile.push({id: 1, r: 'K', s: '"'}); }, m => { m.s.scores[0] = '<b>'; }, m => { m.s.last = {type: 'play', who: 0, r: 'K', k: '<b>', took: 0, swoop: false}; }, m => { m.me = 9; }]) { const c = structuredClone(m); f(c); A.equal(N.validView(c), false); }
+  for (const f of [m => { m.s.players[1].hand[0].r = '<img>'; }, m => { m.s.players[0].hand[0] = '<b>'; }, m => { m.s.pile.push({id: 1, r: '"'}); }, m => { m.s.scores[0] = '<b>'; }, m => { m.s.last = {type: 'play', who: 0, r: '12', k: '<b>', took: 0, swoop: false}; }, m => { m.me = 9; }]) { const c = structuredClone(m); f(c); A.equal(N.validView(c), false); }
+});
+
+// ---------- through a pretend relay ----------
+const wait = async (f, ms = 8000) => { const t = Date.now(); while (!f()) { if (Date.now() - t > ms) throw Error('timed out: ' + f); await new Promise(r => setTimeout(r, 20)); } };
+function relay({copies = 1, lose = () => false} = {}) {
+  const subs = new Map(), wire = [];
+  return {wire, open(topic, f) { subs.set(topic, f); return {ready: Promise.resolve(true), isUp: () => true, kick() {}, close() { if (subs.get(topic) === f) subs.delete(topic); },
+    send(to, d) { wire.push([to, d]); if (lose(wire.length)) return; for (let i = 0; i < copies; i++) setTimeout(() => subs.get(to)?.(d.slice()), i * 3); }}; }};
+}
+async function online(opt) {
+  const net = relay(opt), acts = []; let names = [];
+  const h = await N.host({people: [{name: 'Host', key: ''}], relay: net, on: {people(x) { names = x; }, act: (...a) => acts.push(a), note() {}}});
+  const guest = k => { const g = {games: [], lobby: null, stopped: null}; g.link = N.join({code: h.code, key: key(k), name: 'G' + k, relay: net, on: {lobby(m) { g.lobby = m; }, game(m) { g.games.push(m); }, note() {}, stop(m) { g.stopped = m; }}}); return g; };
+  return {net, h, acts, guest, names: () => names};
+}
+const deal = (h, s, rev) => { h.room.started = true; h.room.deal({s, rev, seats: ['Host', 'G0', 'G1'].map(name => ({name, bot: false}))}); };
+
+test('two guests join and play through the relay; copies count once; relays see only noise', async () => {
+  const o = await online({copies: 3}), a = o.guest(0), b = o.guest(1);
+  await wait(() => o.names().length === 3); const s = S.newGame({n: 3}); deal(o.h, s, 1);
+  await wait(() => a.games.length && b.games.length);
+  const seat = a.games[0].me; A.deepEqual(a.games[0].s.players[seat].hand, s.players[seat].hand); A.notEqual(b.games[0].me, seat);
+  a.link.act(1, {do: 'play', ids: [3]}); await wait(() => o.acts.length); await new Promise(r => setTimeout(r, 100));
+  A.deepEqual(o.acts, [[seat, 1, {do: 'play', ids: [3]}]]);
+  for (const [topic, d] of o.net.wire) { const t = Buffer.from(d).toString('latin1'); A.ok(!/hand|name|G0|"r"/.test(t)); A.ok(!topic.includes(o.h.code)); }
+  a.link.close(); b.link.close(); o.h.close();
+});
+test('lost messages are repaired', async () => {
+  let drop = false; const o = await online({lose: () => drop}), a = o.guest(0); await wait(() => o.names().length === 2);
+  drop = true; deal(o.h, S.newGame({n: 3}), 1); a.link.act(1, {do: 'flip', slot: 1}); await new Promise(r => setTimeout(r, 50)); A.equal(a.games.length, 0); drop = false;
+  await wait(() => a.games.length && o.acts.length, 9000); a.link.close(); o.h.close();
+});
+test('relay packets follow the MQTT 3.1.1 layout', () => {
+  const R = require('./relay.js');
+  A.deepEqual([...R.connect('ab')], [0x10, 14, 0, 4, 77, 81, 84, 84, 4, 2, 0, 60, 0, 2, 97, 98]);
+  A.deepEqual([...R.subscribe(1, 'a/b')], [0x82, 8, 0, 1, 0, 3, 97, 47, 98, 0]);
+  const got = [], read = R.reader((t, b, f) => got.push([t, R.parsePublish(b, f)])), big = new Uint8Array(20000).fill(7), p = R.publish('t', big);
+  A.deepEqual([...p.slice(0, 4)], [0x30, 0xa3, 0x9c, 0x01]);
+  const two = new Uint8Array(p.length * 2); two.set(p); two.set(p, p.length);
+  for (let i = 0; i < two.length; i += 777) read(two.slice(i, i + 777));
+  A.equal(got.length, 2); A.equal(got[1][0], 3); A.equal(got[1][1].topic, 't'); A.deepEqual(got[1][1].data, big);
 });

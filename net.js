@@ -1,9 +1,9 @@
 'use strict';
-// Connects devices directly (WebRTC, through the PeerJS library). The host's device is the dealer:
-// it checks every move and sends each player only what that player may see.
+// Online play. The host's device is the dealer: it checks every move and sends each player only what that player may see.
+// Messages travel through public relays (relay.js), so everything is encrypted end to end first.
 const SwoopNet = (() => {
   const S = typeof Swoop !== 'undefined' ? Swoop : require('./engine.js');
-  const LIB = 'https://unpkg.com/peerjs@1.5.5/dist/peerjs.min.js', PRE = 'swoop-cards-v1-';
+  const R = typeof SwoopRelay !== 'undefined' ? SwoopRelay : require('./relay.js');
   const ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ', CODE = /^[A-HJ-NP-Z]{6}$/, KEY = /^[a-z0-9]{16}$/;
   const int = (x, a, b) => Number.isInteger(x) && x >= a && x <= b;
   const tidy = t => String(t || '').replace(/[\u0000-\u001f\u200b-\u200f\u202a-\u202e]/g, '').trim().slice(0, 14) || 'Player';
@@ -18,9 +18,9 @@ const SwoopNet = (() => {
   }
   function validView(m) {
     try {
-      const s = m.s, card = c => c && int(c.id, 0, 215) && S.RANK.has(c.r) && ['S', 'H', 'D', 'C'].includes(c.s);
-      return s.v === 1 && int(m.rev, 0, 1e7) && int(s.n, 3, 8) && int(m.me, 0, s.n - 1) && int(s.turn, 0, s.n - 1) && int(s.round, 1, 9999) && int(s.moves, 0, 1e6)
-        && typeof s.strict === 'boolean' && int(s.target, 1, 1e5) && ['play', 'flip', 'roundEnd', 'gameEnd'].includes(s.phase)
+      const s = m.s, card = c => c && int(c.id, 0, 161) && S.RANK.has(c.r);
+      return s.v === 2 && int(m.rev, 0, 1e7) && int(s.n, 3, 8) && int(m.me, 0, s.n - 1) && int(s.turn, 0, s.n - 1) && int(s.round, 1, 9999) && int(s.moves, 0, 1e6)
+        && typeof s.strict === 'boolean' && int(s.target, 0, 1e5) && ['play', 'flip', 'roundEnd', 'gameEnd'].includes(s.phase)
         && (s.phase === 'flip' ? card(s.flip) : s.flip === null) && S.validLast(s.last, s.n)
         && s.scores.length === s.n && s.scores.every(x => int(x, 0, 1e6))
         && (!/End$/.test(s.phase) || (int(s.winner, 0, s.n - 1) && s.gained.length === s.n && s.gained.every(x => int(x, 0, 1e5))))
@@ -31,7 +31,7 @@ const SwoopNet = (() => {
   }
   const validPeople = p => Array.isArray(p) && p.length > 0 && p.length < 9 && p.every((x, i) => x && typeof x.name === 'string' && (i === 0 ? x.key === '' : KEY.test(x.key)));
 
-  // The host's side of the table. Knows nothing about WebRTC: a "conn" only needs send() and close().
+  // The host's side of the table. Knows nothing about the network: a "conn" only needs send() and close().
   class Room {
     constructor(people, on) { this.seats = people.map(x => ({...x, conn: null})); this.on = on; this.started = false; this.last = null; }
     people() { return this.seats.map(({name, key}) => ({name, key})); }
@@ -39,7 +39,12 @@ const SwoopNet = (() => {
     refuse(conn, why) { this.say(conn, {t: 'no', why}); setTimeout(() => { try { conn.close(); } catch {} }, 500); }
     receive(conn, m) {
       if (!m || typeof m !== 'object' || JSON.stringify(m).length > 2000) return;
-      if (m.t === 'ping') return this.say(conn, {t: 'pong'});
+      if (m.t === 'ping') { // also repairs a message that got lost on the way
+        const x = this.seats.find(y => y.conn === conn);
+        if (x && this.started && this.last && m.rev !== this.last.rev) return this.show(x);
+        if (x && !this.started) return this.say(conn, {t: 'lobby', names: this.seats.map(y => y.name), me: this.seats.indexOf(x)});
+        return this.say(conn, {t: 'pong'});
+      }
       if (m.t === 'hi') {
         if (!KEY.test(m.key)) return;
         let x = this.seats.find(y => y.key === m.key);
@@ -54,9 +59,8 @@ const SwoopNet = (() => {
       const seat = this.seats.findIndex(y => y.conn === conn);
       if (m.t === 'act' && seat > 0 && this.started) {
         const a = m.a || {};
-        if (a.do === 'play' && Array.isArray(a.ids) && a.ids.length < 5 && a.ids.every(Number.isInteger)) this.on.act(seat, m.rev, {do: 'play', ids: a.ids});
+        if (a.do === 'play' && Array.isArray(a.ids) && a.ids.length < 13 && a.ids.every(Number.isInteger)) this.on.act(seat, m.rev, {do: 'play', ids: a.ids});
         else if (a.do === 'flip' && int(a.slot, 0, 3)) this.on.act(seat, m.rev, {do: 'flip', slot: a.slot});
-        else if (a.do === 'take') this.on.act(seat, m.rev, {do: 'take'});
       }
     }
     drop(conn) {
@@ -76,93 +80,126 @@ const SwoopNet = (() => {
     deal(g) { this.last = g; this.seats.forEach(x => x.conn && this.show(x)); }
   }
 
-  let loading;
-  function library() {
-    if (window.Peer) return Promise.resolve();
-    return loading ??= new Promise((ok, no) => {
-      const el = document.createElement('script'); el.src = LIB; el.crossOrigin = 'anonymous';
-      el.onload = ok; el.onerror = () => { loading = null; el.remove(); no(Error('Couldn’t load the connection library. Check your internet connection.')); };
-      document.head.append(el);
-    });
+  // ---------- encryption ----------
+  // The code gives the room's address and a room key, used only to swap public keys. Each player then gets a
+  // private key with the host, so players cannot read each other's cards and the relays cannot read anything.
+  const sub = () => globalThis.crypto.subtle, enc = new TextEncoder(), dec = new TextDecoder();
+  const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
+  const aes = raw => sub().importKey('raw', raw, 'AES-GCM', false, ['encrypt', 'decrypt']);
+  async function roomKeys(code) {
+    const base = await sub().importKey('raw', enc.encode(code), 'PBKDF2', false, ['deriveBits']);
+    const b = await sub().deriveBits({name: 'PBKDF2', hash: 'SHA-256', salt: enc.encode('swoop-cards-v2'), iterations: 300000}, base, 384);
+    return {key: await aes(b.slice(0, 32)), salt: b.slice(0, 32), topic: 'swoop-cards/' + hex(b.slice(32))};
   }
-  function serve(peer, room) {
-    let open = 0;
-    peer.on('connection', c => {
-      if (open > 23) return c.close();
-      open++; let gone = false;
-      const end = () => { if (!gone) { gone = true; open--; room.drop(c); } };
-      const idle = setTimeout(() => { if (!room.seats.some(x => x.conn === c)) c.close(); }, 15000);
-      c.on('data', m => room.receive(c, m)); c.on('close', () => { clearTimeout(idle); end(); }); c.on('error', end);
-    });
-    // Lost the meeting-point server: players already connected carry on, but new ones need it back.
-    peer.on('disconnected', () => setTimeout(() => { if (!peer.destroyed) try { peer.reconnect(); } catch {} }, 3000));
+  const pair = () => sub().generateKey({name: 'ECDH', namedCurve: 'P-256'}, false, ['deriveBits']);
+  const pub = async k => [...new Uint8Array(await sub().exportKey('raw', k.publicKey))];
+  async function shared(mine, theirs, salt) {
+    const p = await sub().importKey('raw', new Uint8Array(theirs), {name: 'ECDH', namedCurve: 'P-256'}, false, []);
+    const h = await sub().importKey('raw', await sub().deriveBits({name: 'ECDH', public: p}, mine.privateKey, 256), 'HKDF', false, ['deriveBits']);
+    return aes(await sub().deriveBits({name: 'HKDF', hash: 'SHA-256', salt, info: enc.encode('swoop')}, h, 256));
   }
-  async function host({people, on}) {
-    await library();
-    for (let k = 0; k < 5; k++) {
-      const code = newCode(), peer = new window.Peer(PRE + code);
-      const res = await new Promise(ok => { const t = setTimeout(() => ok('slow'), 15000); peer.on('open', () => { clearTimeout(t); ok('open'); }); peer.on('error', e => { clearTimeout(t); ok(e.type); }); });
-      if (res === 'open') { const room = new Room(people, on); serve(peer, room); return {code, room, close: () => peer.destroy()}; }
-      peer.destroy();
-      if (res !== 'unavailable-id') break;
+  // First byte: 0 = key swap (room key), 1 = private. The topic is authenticated, so a message cannot be bounced elsewhere.
+  async function seal(kind, key, topic, m) {
+    const iv = crypto.getRandomValues(new Uint8Array(12)), c = new Uint8Array(await sub().encrypt({name: 'AES-GCM', iv, additionalData: enc.encode(kind + topic)}, key, enc.encode(JSON.stringify(m))));
+    const o = new Uint8Array(13 + c.length); o[0] = kind; o.set(iv, 1); o.set(c, 13); return o;
+  }
+  async function unseal(key, topic, d) {
+    try { const m = JSON.parse(dec.decode(await sub().decrypt({name: 'AES-GCM', iv: d.slice(1, 13), additionalData: enc.encode(d[0] + topic)}, key, d.slice(13)))); return m && typeof m === 'object' ? m : null; } catch { return null; }
+  }
+  const GID = /^[a-f0-9]{16}$/, isPub = p => Array.isArray(p) && p.length === 65 && p.every(x => int(x, 0, 255));
+  // One encrypted line. Numbered both ways, so repeats (each relay delivers a copy) and old messages are dropped.
+  function line(key, bus, to, tag) {
+    let out = 0, seen = 0, q = Promise.resolve();
+    return {
+      send(m) { const n = ++out; q = q.then(async () => bus.send(to, await seal(1, key, to + tag, {n, m}))).catch(() => {}); },
+      async read(from, d) { const x = await unseal(key, from + tag, d); if (!x || !Number.isInteger(x.n) || x.n <= seen) return null; seen = x.n; return x.m; }
+    };
+  }
+
+  async function serve(code, room, relay = R) {
+    const k = await roomKeys(code), me = await pair(), mine = await pub(me), top = k.topic + '/h', lines = new Map();
+    let q = Promise.resolve();
+    const drop = g => { const x = lines.get(g); if (x) { lines.delete(g); room.drop(x.conn); } };
+    async function handle(d) {
+      if (d.length < 30 || d.length > 6000) return;
+      if (d[0] === 0) {
+        const m = await unseal(k.key, top, d); if (!m || !GID.test(m.g) || !isPub(m.p)) return;
+        const to = k.topic + '/' + m.g;
+        if (!lines.has(m.g)) {
+          if (lines.size > 23) return;
+          const l = line(await shared(me, m.p, k.salt), bus, to, m.g);
+          lines.set(m.g, {l, heard: Date.now(), conn: {send: x => l.send(x), close: () => drop(m.g)}});
+        }
+        return bus.send(to, await seal(0, k.key, to, {p: mine}));
+      }
+      if (d[0] !== 1) return;
+      const g = hex(d.slice(1, 9)); // private messages to the host start with the sender's id
+      const x = lines.get(g); if (!x) return;
+      const inner = d.slice(8); inner[0] = 1;
+      const m = await x.l.read(top, inner); if (!m) return;
+      x.heard = Date.now(); room.receive(x.conn, m);
     }
-    throw Error('Couldn’t start an online game. Check your connection and try again.');
+    const bus = relay.open(top, d => { q = q.then(() => handle(d)).catch(() => {}); });
+    const sweep = setInterval(() => { for (const [g, x] of lines) if (Date.now() - x.heard > 20000) drop(g); }, 5000);
+    return {code, room, bus, kick: () => bus.kick(), close() { clearInterval(sweep); setTimeout(() => bus.close(), 300); }};
   }
-  // The host's page was reloaded: take the same code back. The old claim can take a while to lapse, so keep trying.
-  function reopen({code, people, on}) {
-    const room = new Room(people, on); room.started = true;
-    let peer = null, stop = false, t = 0;
-    (function go() {
-      if (stop) return;
-      const again = () => { clearTimeout(t); try { peer?.destroy(); } catch {} t = setTimeout(go, 4000); };
-      library().then(() => {
-        if (stop) return;
-        let ok = false; peer = new window.Peer(PRE + code);
-        peer.on('open', () => { if (!ok) { ok = true; serve(peer, room); on.note(''); } });
-        peer.on('error', () => { if (!ok) again(); });
-      }).catch(again);
-    })();
-    return {code, room, close() { stop = true; clearTimeout(t); peer?.destroy(); }};
+  const within = (p, ms) => Promise.race([p, new Promise(r => setTimeout(r, ms, false))]);
+  async function host({people, on, relay}) {
+    const x = await serve(newCode(), new Room(people, on), relay);
+    if (await within(x.bus.ready, 15000)) return x;
+    x.close(); throw Error('Couldn’t start an online game. Check your internet connection and try again.');
   }
-  function join({code, key, name, on}) {
-    let peer = null, conn = null, stop = false, been = false, heard = 0, t = 0, beat = 0, tries = 0;
+  // The host's page was reloaded: carry on with the same code and seats.
+  function reopen({code, people, on, relay}) {
+    const room = new Room(people, on); room.started = true; let x = null, stop = false;
+    serve(code, room, relay).then(async y => { x = y; if (stop) return y.close(); await y.bus.ready; on.note(''); });
+    return {code, room, kick: () => x?.kick(), close() { stop = true; x?.close(); }};
+  }
+  function join({code, key, name, on, relay = R}) {
+    let stop = false, been = false, bus = null, l = null, timer = 0, rev = -1, want = null, round = 0;
     const quit = m => { close(); on.stop(m); };
-    function close() { stop = true; clearTimeout(t); clearInterval(beat); try { peer?.destroy(); } catch {} }
-    function again(p, why) {
-      if (stop || p !== peer) return;
-      clearTimeout(t); clearInterval(beat); peer = null; try { p.destroy(); } catch {}
-      if (!been && ++tries > 1) return quit(why === 'peer-unavailable' ? `No game found with the code ${code}. The host needs to have the page open.` : 'Couldn’t connect to the host. Try again, or put both devices on the same Wi-Fi.');
-      if (been) on.note('Reconnecting to the host…');
-      t = setTimeout(go, been ? 3000 : 500);
+    function close() { stop = true; clearInterval(timer); bus?.close(); }
+    async function go() {
+      const turn = ++round; clearInterval(timer); bus?.close(); bus = null; l = null;
+      const k = await roomKeys(code), me = await pair(), p = await pub(me), g = hex(crypto.getRandomValues(new Uint8Array(8)));
+      if (stop || turn !== round) return;
+      const top = k.topic + '/h', from = k.topic + '/' + g; let q = Promise.resolve(), heard = 0; const began = Date.now();
+      const b = bus = relay.open(from, d => { q = q.then(() => handle(d)).catch(() => {}); });
+      const wrap = {send(to, d) { const o = new Uint8Array(d.length + 8); o[0] = 1; o.set(gid, 1); o.set(d.subarray(1), 9); b.send(to, o); }};
+      const gid = Uint8Array.from(g.match(/../g), x => parseInt(x, 16));
+      async function handle(d) {
+        if (stop || turn !== round) return;
+        if (d[0] === 0 && !l) {
+          const m = await unseal(k.key, from, d); if (!m || !isPub(m.p) || l) return;
+          l = line(await shared(me, m.p, k.salt), wrap, top, g); heard = Date.now(); l.send({t: 'hi', key, name}); return;
+        }
+        if (d[0] !== 1 || !l) return;
+        const m = await l.read(from, d); if (!m || stop) return;
+        heard = Date.now();
+        if (m.t === 'no') return quit(m.why === 'full' ? 'That game already has eight players.' : 'That game has already started without you.');
+        if (m.t === 'lobby' && Array.isArray(m.names) && m.names.length < 9 && int(m.me, 0, 7)) { if (!been) on.note(''); been = true; on.lobby(m); }
+        if (m.t === 'game' && validView(m)) { been = true; if (m.rev >= rev) { rev = m.rev; want = null; } on.game(m); }
+      }
+      let n = 0;
+      async function tick() {
+        if (stop || turn !== round) return;
+        if (!l) {
+          if (been ? Date.now() - began > 25000 : Date.now() - began > 20000) {
+            if (been) return go();
+            return quit(b.isUp() ? `No game found with the code ${code}. Check the code, and that the host still has the page open.` : 'Couldn’t reach the internet relays. Check your connection and try again.');
+          }
+          if (b.isUp()) b.send(top, await seal(0, k.key, top, {g, p}));
+          return;
+        }
+        if (Date.now() - heard > 14000) { on.note('Reconnecting to the host…'); return go(); }
+        if (++n % 2) return;
+        if (want) l.send({t: 'act', ...want}); // still no answer: ask again
+        l.send({t: 'ping', rev});
+      }
+      timer = setInterval(tick, 2000); b.ready.then(tick);
     }
-    function go() {
-      if (stop) return;
-      library().then(() => {
-        if (stop) return;
-        const p = peer = new window.Peer();
-        t = setTimeout(() => again(p, 'slow'), 15000);
-        p.on('error', e => again(p, e.type));
-        p.on('open', () => {
-          if (stop || p !== peer) return;
-          conn = p.connect(PRE + code, {reliable: true, serialization: 'json'});
-          conn.on('open', () => {
-            if (p !== peer) return;
-            clearTimeout(t); heard = Date.now(); conn.send({t: 'hi', key, name});
-            beat = setInterval(() => { if (Date.now() - heard > 13000) again(p, 'quiet'); else try { conn.send({t: 'ping'}); } catch {} }, 4000);
-          });
-          conn.on('close', () => again(p, 'closed')); conn.on('error', () => again(p, 'error'));
-          conn.on('data', m => {
-            if (stop || p !== peer || !m || typeof m !== 'object') return;
-            heard = Date.now();
-            if (m.t === 'no') return quit(m.why === 'full' ? 'That game already has eight players.' : 'That game has already started without you.');
-            if (m.t === 'lobby' && Array.isArray(m.names) && m.names.length < 9 && int(m.me, 0, 7)) { been = true; on.note(''); on.lobby(m); }
-            if (m.t === 'game' && validView(m)) { been = true; on.game(m); }
-          });
-        });
-      }).catch(e => quit(e.message));
-    }
-    go();
-    return {act(rev, a) { try { conn.send({t: 'act', rev, a}); } catch {} }, close};
+    go().catch(() => quit('This browser can’t play online. Try a current version of Safari, Chrome or Firefox.'));
+    return {act(r, a) { want = {rev: r, a}; l?.send({t: 'act', ...want}); }, kick: () => bus?.kick(), close};
   }
   return {CODE, redact, validView, validPeople, Room, host, reopen, join};
 })();
