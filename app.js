@@ -224,6 +224,7 @@ function drawNames() {
   $('addName').hidden = people.length > 7;
   const lo = Math.max(0, 3 - people.length), hi = 8 - people.length; fill($('bots'), lo, hi, Math.min(hi, Math.max(lo, Number($('bots').value) || 0)));
 }
+$('code').onkeydown = e => { if (e.key === 'Enter') $('join').click(); };
 $('names').oninput = e => { people[Number(e.target.id.slice(1))] = e.target.value; };
 $('names').onclick = e => { const b = e.target.closest('[data-drop]'); if (b) { people.splice(Number(b.dataset.drop), 1); drawNames(); } };
 $('addName').onclick = () => { people.push(''); drawNames(); $('n' + (people.length - 1)).focus(); };
@@ -268,7 +269,7 @@ document.addEventListener('click', e => {
 
 $('me').value = clean(store.get('me')); fill($('bots'), 1, 6, 1); drawNames();
 const invite = (location.hash.match(/^#game-([A-HJ-NP-Z]{6})$/) || [])[1], last = store.get('online'), saved = store.get('local'), hosted = store.get('host');
-if (invite) $('code').value = invite;
+if (invite) { $('code').value = invite; $('join').className = 'go'; $('host').className = ''; } // came from an invite link: joining is the next step
 if (hosted && CODE.test(hosted.code) && (!invite || invite === hosted.code) && S.valid(hosted.s) && Number.isInteger(hosted.rev) && Array.isArray(hosted.seats) && hosted.seats.length === hosted.s.n && N.validPeople(hosted.people)) resumeHost(hosted);
 else if (CODE.test(last) && (!invite || invite === last)) enter(last, clean(store.get('me')) || 'Player');
 else if (!invite && saved && S.valid(saved.s) && Array.isArray(saved.seats) && saved.seats.length === saved.s.n && saved.seats.some(x => x && !x.bot)) startLocal(saved.seats.map(x => ({name: clean(x.name) || 'Player', bot: x.bot === true, id: ''})), saved.s);
