@@ -54,7 +54,7 @@ main{max-width:860px;margin:auto;padding:12px 16px 24px}
 <path fill="url(#sky)" d="M0 0h800v170H0z"/><circle cx="560" cy="120" r="52" fill="#fff0cf"/>
 <path fill="#c98d6d" d="M0 130q120-50 240-10t230-14 330 6v60H0z"/><path fill="#4d7f7c" d="M0 152q180-34 380-6t420-12v40H0z"/>
 <path fill="#0c6670" d="M0 168h800v92H0z"/><path fill="none" stroke="#3aa3aa" stroke-width="5" stroke-linecap="round" d="M250 228q150 22 300 0M210 208q190-24 380 0M60 190h70M660 196h80"/>
-<g id="herocards"><g transform="translate(318 172) rotate(-13 25 35)"><rect width="50" height="70" rx="7" fill="#fff5e2" stroke="#14282b" stroke-opacity=".35"/><text x="6" y="21" font-family="'Lilita One',Nunito,sans-serif" font-size="21" fill="#1565b3">2</text><use href="#b2" x="9" y="29" width="39" height="38"/></g><g transform="translate(424 172) rotate(13 25 35)"><rect width="50" height="70" rx="7" fill="#fff5e2" stroke="#14282b" stroke-opacity=".35"/><text x="6" y="21" font-family="'Lilita One',Nunito,sans-serif" font-size="21" fill="#b34700">5</text><use href="#b5" x="9" y="29" width="39" height="38"/></g><g transform="translate(371 164) rotate(0 25 35)"><rect width="50" height="70" rx="7" fill="#fff5e2" stroke="#14282b" stroke-opacity=".35"/><text x="6" y="21" font-family="'Lilita One',Nunito,sans-serif" font-size="21" fill="#b0215f">7</text><use href="#b7" x="9" y="29" width="39" height="38"/></g></g>
+<g id="herocards"><g transform="translate(318 172) rotate(-13 25 35)"><rect width="50" height="70" rx="7" fill="#fff5e2" stroke="#14282b" stroke-opacity=".35"/><text x="6" y="21" font-family="'Lilita One',Nunito,sans-serif" font-size="21" fill="#0a4f8f">12</text><use href="#b12" x="9" y="29" width="39" height="38"/></g><g id="heroswoop" transform="translate(424 172) rotate(13 25 35)"><rect width="50" height="70" rx="7" fill="#ffd0a8" stroke="#14282b" stroke-opacity=".35"/><use href="#king" transform="translate(8 48) scale(.235)"/><text x="25" y="62" text-anchor="middle" font-family="Nunito,sans-serif" font-weight="800" font-size="13" fill="#2a0f02">Swoop</text></g><g transform="translate(371 164) rotate(0 25 35)"><rect width="50" height="70" rx="7" fill="#fff5e2" stroke="#14282b" stroke-opacity=".35"/><text x="6" y="21" font-family="'Lilita One',Nunito,sans-serif" font-size="21" fill="#33408f" text-decoration="underline">6</text><use href="#b6" x="9" y="29" width="39" height="38"/></g></g>
 <use href="#king" x="0" y="0" transform="translate(395 158) rotate(0) scale(1.15)"/>
 <g id="king"><path fill="#0a4f8f" d="M52-88Q104-150 172-138 126-112 84-62z"/><path fill="#1674c4" d="M42-62Q20-140 74-176 92-120 82-70z"/><path fill="#0a4f8f" d="M84-70l54 2-46 18z"/><path fill="#1674c4" d="M10-34Q14-72 52-86 92-96 98-66 82-32 40-20z"/><path fill="#ff8142" d="M18-24Q48-54 96-62 86-28 42-14 26-12 18-24z"/><path fill="#14282b" d="M22-44L-16 2 34-20z"/><path fill="#fff5e2" d="M50-58q18-8 22 4-10 12-20 6z"/><circle cx="35" cy="-48" r="6.5" fill="#14282b"/><circle cx="33" cy="-50" r="2" fill="#fff"/></g>
 </svg>
@@ -176,18 +176,18 @@ dialog ul{padding-left:20px;margin:0}dialog li{margin:7px 0}#rules li{margin:0 0
 <li><span id="rhigh"></span><div class="ex" data-ex="high"></div></li>
 <li><b>Swoop:</b> when four or more of a kind sit on top of the pile, the whole pile is removed and you go again. You can finish off a set someone else began.<div class="ex" data-ex="four"></div></li>
 <li>A <b>SWOOP!</b> card can be played at any time and always clears the pile. You go again.<div class="ex" data-ex="card"></div></li>
-<li>Once a mystery card is uncovered, you can flip it on your turn. It plays straight away, on its own.<div class="ex" data-ex="mystery"></div></li>
+<li>A mystery card is covered until you play it, and it can only be played by itself.<div class="ex" data-ex="mystery"></div></li>
 <li>First to clear hand, face-up and mystery cards ends the round. Everyone else scores what they have left.<div class="ex" data-ex="score"></div></li>
 <li>The game ends when someone reaches the points target, or after the number of rounds you chose. The lowest total wins.</li></ul><button class="go" data-close>Close</button></dialog>
 <dialog id="scores"><h2 id="sh"></h2><p id="sg" style="margin:-4px 0 12px"></p><div class="sc" id="sb"></div><p class="key" id="skey"><i></i>was a mystery card</p><div id="sbtn"></div></dialog>
 <dialog id="menu"><h2>Menu</h2><p id="mcode" style="margin:0"></p><button id="msound"></button><button id="mtest">Test sound</button><button id="mstand">Let the computer play this turn</button><button id="mquit">Leave this game</button><button class="go" data-close>Keep playing</button></dialog>
 
 <dialog id="stest"><h2>Sound test</h2><p id="st1" style="margin:0"></p><button class="go" id="sagain">Play it again</button><button id="sno">I heard nothing</button><button id="syes">I heard it</button><p id="sinfo" class="key"></p></dialog>
-<script src="engine.js?v=12"></script>
-<script src="relay.js?v=12"></script>
-<script src="net.js?v=12"></script>
-<script src="sound.js?v=12"></script>
-<script src="birds.js?v=12"></script>
-<script src="app.js?v=12"></script>
+<script src="engine.js?v=13"></script>
+<script src="relay.js?v=13"></script>
+<script src="net.js?v=13"></script>
+<script src="sound.js?v=13"></script>
+<script src="birds.js?v=13"></script>
+<script src="app.js?v=13"></script>
 </body>
 </html>

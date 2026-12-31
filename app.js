@@ -417,11 +417,11 @@ document.addEventListener('click', e => {
   const back = '<i class="mc mb"></i>', over = r => pics(1, r).replace('class="mc', 'class="mc on'), bird = BIRD.replace('<svg', '<svg class="wh"'), row = (...x) => x.map(y => `<span>${y}</span>`).join('');
   const EX = {
     deal: row(`Your hand <span class="fan">${back.repeat(11)}</span>`, `On the table <span>${['3', '9', '12', '6'].map(over).join('')}</span>`),
-    low: row(`Pile ${pics(1, '9')}`, `<b class="yes">Yes</b> ${pics(1, '9')} ${pics(2, '7')}`, `<b class="no2">Too high</b> ${pics(1, '12')}`),
+    low: row(`Pile ${pics(1, '9')}`, `<b class="yes">Yes</b> ${pics(1, '9')} or ${pics(2, '7')}`, `<b class="no2">Too high</b> ${pics(1, '12')}`),
     high: row(`Pile ${pics(1, '8')}${pics(1, '4')}`, `You have ${pics(1, '11')}`, 'Take them all'),
     four: row(`Pile ${pics(2, '6')}`, `You play ${pics(2, '6')}`, `Swoop! ${bird}`),
     card: row(`Pile ${pics(1, '10')}${pics(1, '5')}${pics(1, '2')}`, `You play ${pics(1, 'SW')}`, `Swoop! ${bird}`),
-    mystery: row(`Uncovered ${back}`, `Flip it ${pics(1, '4')}`, 'It plays itself'),
+    mystery: row(`Play the card on top first ${over('3')}`, `Then flip the mystery card ${back} ${pics(1, '4')}`),
     score: row(`1 to 9 ${pics(1, '7')} 5 points`, `10 to 12 ${pics(1, '11')} 10 points`, `${pics(1, 'SW')} 50 points`)
   };
   document.querySelectorAll('[data-ex]').forEach(e => { e.innerHTML = EX[e.dataset.ex]; }); $('subpic').innerHTML = pics(1, 'SW');

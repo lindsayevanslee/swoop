@@ -35,8 +35,8 @@ async function turn(p) { // one tap-through turn, if it is this page's turn
   await one.screenshot({path: 'shot-setup.png', fullPage: true});
   A.ok(await one.locator('#host').isVisible() && await one.locator('#join').isVisible() && !(await one.locator('#startL').isVisible()), 'playing by code comes first');
   A.match(await one.locator('#setup > p').first().innerText(), /by making fours of a kind or playing SWOOP! cards/); A.ok(await one.locator('#subpic .mc svg').isVisible());
-  A.ok(await one.evaluate(() => [...document.querySelectorAll('#herocards use')].every(u => u.getBoundingClientRect().width > 15 && document.querySelector(u.getAttribute('href')))), 'real birds on the home page cards');
-  for (const [w, k] of [[390, 'phone'], [900, 'wide']]) { await one.setViewportSize({width: w, height: k === 'phone' ? 700 : 1500}); await one.click('#setup [data-rules]'); A.equal(await one.locator('#rules .ex').count(), 7); A.equal(await one.evaluate(() => document.querySelector('#rules').scrollTop), 0, 'rules open at the top'); A.ok(await one.evaluate(() => [...document.querySelectorAll('#rules .ex')].every(x => x.children.length && x.scrollWidth <= x.clientWidth)));
+  A.ok(await one.evaluate(() => [...document.querySelectorAll('#herocards use')].every(u => u.getBoundingClientRect().width > 15 && document.querySelector(u.getAttribute('href')))), 'real birds on the home page cards'); A.ok(await one.locator('#heroswoop').isVisible()); A.match(await one.locator('#herocards').textContent(), /12.*6|6.*12/);
+  for (const [w, k] of [[390, 'phone'], [900, 'wide']]) { await one.setViewportSize({width: w, height: k === 'phone' ? 700 : 1500}); await one.click('#setup [data-rules]'); A.equal(await one.locator('#rules .ex').count(), 7); A.match(await one.locator('[data-ex=low]').textContent(), /Yes\s*9\s*or\s*77/); A.ok(!/plays itself/.test(await one.locator('#rules').textContent())); A.equal(await one.evaluate(() => document.querySelector('#rules').scrollTop), 0, 'rules open at the top'); A.ok(await one.evaluate(() => [...document.querySelectorAll('#rules .ex')].every(x => x.children.length && x.scrollWidth <= x.clientWidth)));
     await one.locator('#rules').screenshot({path: `shot-rules-${k}.png`}); await one.locator('#rules [data-close]').click(); } await one.setViewportSize({width: 390, height: 844}); console.log('ok pictures in the rules');
   const icons = await one.evaluate(async () => { // the Home Screen icon exists, is the right size and has no see-through parts (iPhones turn those black)
     const im = new Image(); im.src = document.querySelector('[rel=apple-touch-icon]').href; await im.decode(); const c = Object.assign(document.createElement('canvas'), {width: im.width, height: im.height}), x = c.getContext('2d'); x.drawImage(im, 0, 0); return [im.width, im.height, x.getImageData(0, 0, im.width, im.height).data.every((v, i) => i % 4 < 3 || v === 255)]; });
@@ -52,8 +52,9 @@ async function turn(p) { // one tap-through turn, if it is this page's turn
   A.equal(await one.locator('.hand').count(), 0, 'hand hidden before the tap');
   await one.screenshot({path: 'shot-pass.png'});
   await one.click('#reveal'); await one.locator('#mine button.c:not(.dim):not([disabled])').last().click(); await one.screenshot({path: 'shot-play.png'});
-  let n = 0; for (let i = 0; i < 40 && n < 8; i++) { if (await turn(one)) n++; else await one.waitForTimeout(400); }
-  A.ok(n >= 8, 'shared device: 8 turns');
+  let n = 0, seen = '', since = Date.now(); while (n < 8) { // fails only if the table really stops: nothing changes for 12 seconds
+    if (await one.locator('#next').isVisible()) await one.click('#next'); else if (await turn(one)) n++; else await one.waitForTimeout(200);
+    const now = await one.locator('#game').innerHTML(); if (now !== seen) { seen = now; since = Date.now(); } A.ok(Date.now() - since < 12000, `shared device stopped after ${n} turns: ` + (await one.locator('#game').innerText()).slice(0, 400)); }
   A.equal(await one.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'no sideways scroll');
   await one.reload(); A.ok(await one.locator('#game').isVisible(), 'game survives a reload');
   console.log('ok shared device');
