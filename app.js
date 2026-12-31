@@ -421,7 +421,7 @@ document.addEventListener('click', e => {
     high: row(`Pile ${pics(1, '8')}${pics(1, '4')}`, `You have ${pics(1, '11')}`, 'Take them all'),
     four: row(`Pile ${pics(2, '6')}`, `You play ${pics(2, '6')}`, `Swoop! ${bird}`),
     card: row(`Pile ${pics(1, '10')}${pics(1, '5')}${pics(1, '2')}`, `You play ${pics(1, 'SW')}`, `Swoop! ${bird}`),
-    mystery: row(`Play the card on top first ${over('3')}`, `Then flip the mystery card ${back} ${pics(1, '4')}`),
+    mystery: row(`Play the card on top first ${over('3')}`, `Then on your next turn you can flip the mystery card <span class="turnover">${back}<svg class="arr" viewBox="0 0 24 16" role="img" aria-label="turns into"><path d="M2 8h18M14 2l6 6-6 6" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>${pics(1, '4')}</span>`),
     score: row(`1 to 9 ${pics(1, '7')} 5 points`, `10 to 12 ${pics(1, '11')} 10 points`, `${pics(1, 'SW')} 50 points`)
   };
   document.querySelectorAll('[data-ex]').forEach(e => { e.innerHTML = EX[e.dataset.ex]; }); $('subpic').innerHTML = pics(1, 'SW');
