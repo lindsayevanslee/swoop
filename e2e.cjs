@@ -94,6 +94,23 @@ async function turn(p) { // one tap-through turn, if it is this page's turn
   await big.reload(); await big.screenshot({path: 'shot-eight.png', fullPage: true});
   A.equal(await big.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   await big.evaluate(() => { const s = Swoop.newGame({n: 3}); s.turn = 0; s.unused.push(s.players[0].up[2]); s.players[0].up[2] = null; localStorage.setItem('swoop.local', JSON.stringify({s, seats: [{name: 'Ana'}, {name: 'Owl', bot: true}, {name: 'Heron', bot: true}]})); });
+  // One screen on every device: small and folded phones, sideways, tablets, laptops; few and many players; normal and huge hands.
+  const sizes = {duoFolded: [382, 580], duoFoldedSide: [678, 340], duoOpen: [669, 825], duoOpenSide: [951, 543], iphone13: [390, 664], iphone13Side: [750, 342], iphone13App: [390, 763], se: [375, 548], small: [360, 640], ipad: [820, 1106], ipadSide: [1180, 746], macbook: [1440, 789], big: [1920, 990]};
+  const table = [];
+  for (const [n, extra] of [[3, 0], [3, 24], [5, 6], [8, 0], [8, 20]]) for (const [name, [width, height]] of Object.entries(sizes)) {
+    await big.setViewportSize({width, height});
+    await big.evaluate(([n, extra]) => { const s = Swoop.newGame({n}); s.turn = 0; s.players[0].hand.push(...s.unused.splice(0, extra)); if (s.players[0].hand.length < 11 + extra) for (const q of s.players.slice(1)) s.players[0].hand.push(...q.hand.splice(0, 2)); s.last = {type: 'play', who: 1, r: '2', k: 3, took: 5, swoop: false}; localStorage.setItem('swoop.local', JSON.stringify({s, seats: ['Alexandria May', 'Christopher', 'Owl', 'D', 'E', 'F', 'G', 'H'].slice(0, n).map((name, i) => ({name, bot: i > 0}))})); }, [n, extra]); await big.reload(); await big.waitForTimeout(60);
+    const m = await big.evaluate(() => { const g = document.querySelector('#game'), out = [...document.querySelectorAll('.bar button,.opp,#pond,#say,#say .ev,#mine .c,#act button')].filter(x => { const r = x.getBoundingClientRect(); return r.left < -1 || r.top < -1 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1; }).length;
+      const box = q => document.querySelector(q).getBoundingClientRect(), hit = (a, b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1; const parts = ['.bar', '#opps', '#pond', '#say', '#mine', '#act'].map(box); let clash = 0; parts.forEach((a, i) => parts.slice(i + 1).forEach(b => { if (hit(a, b)) clash++; }));
+      scrollTo(50, 500); return {out, clash, moved: scrollX + scrollY, tight: g.classList.contains('tight'), card: Math.round(document.querySelector('#mine .c').getBoundingClientRect().width), cls: g.className}; });
+    table.push(`${name} ${n}p+${extra}: card ${m.card}px ${m.cls}`); if (!m.tight) A.equal(m.out, 0, name + n + ' off screen ' + JSON.stringify(m)); A.equal(m.clash, 0, name + n + ' overlap ' + JSON.stringify(m)); A.equal(m.moved, 0, name + ' page scrolls');
+    if ((n === 3 && !extra) || (n === 8 && extra)) await big.screenshot({path: `fit-${name}-${n}.png`});
+  }
+  console.log('ok one screen everywhere\n  ' + table.join('\n  '));
+  await big.setViewportSize({width: 360, height: 740});
+  await big.evaluate(() => { const s = Swoop.newGame({n: 3}); s.turn = 0; s.unused.push(s.players[0].up[2]); s.players[0].up[2] = null; localStorage.setItem('swoop.local', JSON.stringify({s, seats: [{name: 'Ana'}, {name: 'Owl', bot: true}, {name: 'Heron', bot: true}]})); });
+  await big.reload(); await big.click('#bmenu'); await big.click('#mtest'); await big.waitForTimeout(600); A.match(await big.locator('#sinfo').innerText(), /first way; running/); await big.click('#sno'); await big.waitForTimeout(900);
+  A.match(await big.locator('#sinfo').innerText(), /second way/); A.ok(!/error/.test(await big.locator('#sinfo').innerText())); await big.screenshot({path: 'shot-sound.png'}); await big.click('#syes'); await big.evaluate(() => localStorage.removeItem('swoop.way')); console.log('ok sound test');
   // pictures in place of words: card backs for hands, mini cards and bird icons in the move text
   await big.evaluate(() => { const d = JSON.parse(localStorage.getItem('swoop.local')); window._keep = d; const t = structuredClone(d), s = t.s; s.last = {type: 'play', who: 1, r: '2', k: 3, took: 0, swoop: false}; s.players[2].hand.push(...s.unused.splice(0, 26)); localStorage.setItem('swoop.local', JSON.stringify(t)); });
   const keep = await big.evaluate(() => JSON.stringify(window._keep)); await big.reload();

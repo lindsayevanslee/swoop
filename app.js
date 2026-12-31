@@ -29,7 +29,7 @@ function view() {
 }
 const shown = () => !!G.code || humans().length === 1 || unlocked === G.s.turn;
 const mine = () => live() && G.sent !== G.rev && G.s.turn === view() && shown();
-function show(id) { for (const x of ['setup', 'lobby', 'game']) $(x).hidden = x !== id; }
+function show(id) { for (const x of ['setup', 'lobby', 'game']) $(x).hidden = x !== id; document.body.classList.toggle('playing', id === 'game'); }
 
 // ---------- drawing ----------
 const cls = c => 'c' + (S.special(c.r) ? ' sp' : '');
@@ -38,7 +38,7 @@ const inner = c => S.special(c.r) ? '<svg viewBox="-20 -180 200 190" aria-hidden
 const btn = (c, on) => `<button class="${cls(c)}${sel.includes(c.id) ? ' sel' : ''}${on && !sel.includes(c.id) && S.check(G.s, G.s.flip ? [...new Set([G.s.flip.id, c.id])] : [c.id]) ? ' dim' : ''}" style="${ink(c.r)}" data-id="${c.id}" aria-label="${NAME[c.r]}" aria-pressed="${sel.includes(c.id)}"${on ? '' : ' disabled'}>${inner(c)}</button>`;
 // Small pictures used in place of words. Each carries a spoken label for screen readers.
 const who = (i, name = esc(G.seats[i].name)) => `<span class="who">${face(i)}${name}</span>`;
-const pics = (k, r) => `<span class="pics" role="img" aria-label="${many(k, r)}">${`<i class="mc${S.special(r) ? ' sw' : ''}" style="${ink(r)}">${S.special(r) ? BIRD : digits(r) + `<svg class="bird"><use href="#b${r}"/></svg>`}</i>`.repeat(k)}</span>`;
+const pics = (k, r) => `<span class="pics${k > 5 ? ' lots' : ''}" role="img" aria-label="${many(k, r)}">${`<i class="mc${S.special(r) ? ' sw' : ''}" style="${ink(r)}">${S.special(r) ? BIRD : digits(r) + `<svg class="bird"><use href="#b${r}"/></svg>`}</i>`.repeat(k)}</span>`;
 const backs = n => n ? `<div class="backs" role="img" aria-label="${cardsN(n)} in hand" title="${cardsN(n)} in hand">${'<i></i>'.repeat(n)}</div>` : '<div class="backs none">No hand left</div>'; // rows of 11, so a freshly dealt hand is one full row
 function describe(e) {
   if (!e) return '';
@@ -68,10 +68,26 @@ function render() {
     hand = `<div class="hand">${Object.keys(g).sort((a, b) => ord(a) - ord(b)).map(r => `<div class="g">${g[r].map(c => btn(c, on)).join('')}</div>`).join('')}</div>`;
   } else if (live() && !t.bot) hand = `<div class="cover"><div class="big">Pass to ${esc(t.name)}</div><button class="go" id="reveal">I’m ${esc(t.name)}, show my cards</button></div>`;
   else hand = `<div class="cover">${backs(p.hand.length)}Hand hidden</div>`;
-  $('mine').innerHTML = `<h2>${face(v)}${esc(G.seats[v].name)}</h2>${table}${hand}`;
+  $('mine').innerHTML = `<h2>${face(v)}<span>${esc(G.seats[v].name)}</span></h2>${table}${hand}`;
   drawAct(on);
+  fit();
   if (focus) document.querySelector(`#mine [data-id="${Number(focus)}"]`)?.focus({preventScroll: true});
 }
+// Makes the table fill exactly one screen, whatever the device. Tries the roomiest layout first, then more compact ones
+// (level: how small the other players are drawn; step: how much matching cards overlap), and uses the biggest cards that fit.
+function fit() {
+  const g = $('game'), W = innerWidth, H = innerHeight; if (g.hidden) return;
+  const wide = W > H * 1.1 && W >= 560, max = wide ? Math.min(1.8, Math.max(1, Math.min(H / 400, W / 720))) : Math.min(1.7, Math.max(1, Math.min(H / 760, W / 400) * 1.15));
+  const set = (level, step, z) => { g.className = (wide ? 'wide ' : '') + (level === 3 ? 'l2 l3' : 'l' + level); g.style.setProperty('--pm', Math.round(Math.max([84, 78, 74, wide ? 46 : 60][level], H * [.22, .2, .17, .13][level])) + 'px'); g.style.setProperty('--step', step); g.style.setProperty('--z', z); };
+  const over = e => e.scrollHeight > e.clientHeight + 1, ok = z => !over(g) && (z && wide || !over($('lcol'))) && !over($('rcol')) && ![...g.querySelectorAll('.set,.hand,#opps,.opp')].some(e => e.scrollWidth > e.clientWidth + 1);
+  let pick = null;
+  for (const c of [[0, 28], [1, 28], [1, 19], [2, 19], [2, 11], [3, 11]]) { set(...c, .85); if (ok()) { pick = c; break; } }
+  let lo = pick ? 17 : 8, hi = Math.floor(max * 20); const [l, st] = pick || [3, 11]; // sizes go in steps of 1/20, so cards do not twitch
+  while (lo < hi) { const m = Math.ceil((lo + hi) / 2); set(l, st, m / 20); if (ok(true)) lo = m; else hi = m - 1; }
+  set(l, st, lo / 20);
+  if (!ok(true)) g.classList.add('tight'); // an enormous hand on a tiny screen: only the hand scrolls
+}
+addEventListener('resize', () => { if (G) fit(); }); document.fonts?.ready.then(() => { if (G) fit(); });
 function drawAct(on) {
   const s = G.s, a = $('act'); a.hidden = !shown();
   if (!live()) { a.innerHTML = '<button class="go" id="seeScores">See scores</button>'; return; }
@@ -336,6 +352,16 @@ $('bmenu').onclick = () => { $('mcode').textContent = G.code ? 'Game code ' + G.
 const soundLabel = () => { $('msound').textContent = SwoopSound.on ? 'Turn sound off' : 'Turn sound on'; };
 SwoopSound.on = store.get('sound') !== false; soundLabel();
 $('msound').onclick = () => { SwoopSound.on = !SwoopSound.on; store.set('sound', SwoopSound.on); soundLabel(); SwoopSound.play('turn'); };
+// The test can switch to a second way of making sound, because iPhones have faults that silence the first one.
+function testSound() { SwoopSound.on = true; store.set('sound', true); soundLabel(); SwoopSound.play('swoop', 0, 1); setTimeout(() => { $('sinfo').textContent = 'Details: ' + SwoopSound.info(); }, 500); }
+$('mtest').onclick = () => { $('menu').close(); $('st1').textContent = 'You should have just heard a swoop.'; $('sno').hidden = $('syes').hidden = false; $('sinfo').textContent = ''; $('stest').showModal(); testSound(); };
+$('sagain').onclick = testSound; $('syes').onclick = () => $('stest').close();
+let tries = 0;
+$('sno').onclick = () => {
+  SwoopSound.way = SwoopSound.way === 'web' ? 'file' : 'web'; store.set('way', SwoopSound.way); testSound();
+  $('st1').textContent = ++tries % 2 ? 'I just tried a different way of playing it. Hear it now?' : 'Still nothing? Check the volume and that headphones aren’t connected. If this is the Home Screen app, delete it, open the game in Safari and test there, then add it again.';
+};
+if (store.get('way') === 'file') SwoopSound.way = 'file';
 $('mstand').onclick = () => { $('menu').close(); if (live()) move(S.choose(G.s)); };
 $('mquit').onclick = () => { if (!G.code) store.set('local', null); leave(); };
 document.addEventListener('click', e => {

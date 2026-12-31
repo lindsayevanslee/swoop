@@ -39,17 +39,50 @@ const SwoopSound = (() => {
     end: (c, o, t) => [523, 659, 784, 1047].forEach((f, i) => tone(c, o, t + i * 0.12, {type: 'triangle', from: f, len: i === 3 ? 0.7 : 0.25, vol: 0.2}))
   };
   const master = c => { const g = c.createGain(), k = c.createDynamicsCompressor(); g.gain.value = 1.4; g.connect(k); k.connect(c.destination); return g; };
-  let out = null;
-  // Browsers only allow sound after a tap, so wake up on every one (phones also pause sound when locked).
+  let out = null, stale = false, way = 'web', pool = null, turn = 0, files = {}, last = '';
+  const session = () => { try { if (navigator.audioSession) navigator.audioSession.type = on ? 'playback' : 'auto'; } catch {} }; // without this, iPhones on silent mute the game
+  // Browsers only allow sound after a tap, so this runs on every one.
   function wake() {
-    tapped = Date.now(); if (!on) return;
-    try { if (!ctx) { ctx = new (window.AudioContext || window.webkitAudioContext)(); out = master(ctx); } if (ctx.state !== 'running') ctx.resume().catch(() => {}); } catch {}
+    tapped = Date.now(); if (!on) return; session();
+    if (way === 'file') return unlock();
+    try {
+      // After the page has been in the background, iPhones can say "running" yet stay silent. Start afresh.
+      if (ctx && (stale || ctx.state === 'closed')) { const old = ctx; ctx = null; old.close?.().catch(() => {}); }
+      stale = false;
+      if (!ctx) { ctx = new (window.AudioContext || window.webkitAudioContext)(); out = master(ctx); const b = ctx.createBufferSource(); b.buffer = ctx.createBuffer(1, 1, 22050); b.connect(ctx.destination); b.start(); }
+      if (ctx.state !== 'running') ctx.resume().catch(() => {});
+      const c = ctx, t = c.currentTime; setTimeout(() => { if (c === ctx && (c.state !== 'running' || c.currentTime === t)) stale = true; }, 700); // clock not moving: replace it at the next tap
+    } catch (e) { last = e.name; }
+  }
+  // Second way: turn each sound into a small audio file in memory and play it like a music file.
+  function wav(buf) {
+    const n = buf.length, d = new DataView(new ArrayBuffer(44 + n * 4)), txt = (o, x) => [...x].forEach((c, i) => d.setUint8(o + i, c.charCodeAt(0))), L = buf.getChannelData(0), R = buf.getChannelData(1);
+    txt(0, 'RIFF'); d.setUint32(4, 36 + n * 4, true); txt(8, 'WAVEfmt '); d.setUint32(16, 16, true); d.setUint16(20, 1, true); d.setUint16(22, 2, true); d.setUint32(24, buf.sampleRate, true); d.setUint32(28, buf.sampleRate * 4, true); d.setUint16(32, 4, true); d.setUint16(34, 16, true); txt(36, 'data'); d.setUint32(40, n * 4, true);
+    for (let i = 0; i < n; i++) { d.setInt16(44 + i * 4, Math.max(-1, Math.min(1, L[i])) * 32767, true); d.setInt16(46 + i * 4, Math.max(-1, Math.min(1, R[i])) * 32767, true); }
+    return URL.createObjectURL(new Blob([d], {type: 'audio/wav'}));
+  }
+  function file(name, k) {
+    return files[name + (k || '')] ??= (async () => { const c = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(2, 44100 * 1.6, 44100); if (name) SOUNDS[name](c, master(c), 0.01, k); return wav(await c.startRendering()); })();
+  }
+  function unlock() { // each player must first be started by a tap; a silent file does that
+    if (pool) return; pool = Array.from({length: 4}, () => new Audio());
+    file('').then(u => pool.forEach(a => { a.src = u; a.play().catch(e => { last = e.name; pool = null; }); }));
   }
   function play(name, delay = 0, k, always) { // always: even if the page is in the background
-    if (!on || !ctx || (document.visibilityState !== 'visible' && !always)) return;
-    const go = () => { try { SOUNDS[name](ctx, out, ctx.currentTime + 0.01 + delay, k); } catch {} };
-    if (ctx.state === 'running') go(); else if (Date.now() - tapped < 800) ctx.resume().then(go).catch(() => {});
+    if (!on || (document.visibilityState !== 'visible' && !always)) return;
+    if (way === 'file') {
+      if (!pool) unlock(); const a = pool[turn++ % 4], u = file(name, name === 'card' ? Math.min(k || 1, 5) : 0);
+      setTimeout(() => u.then(x => { a.src = x; return a.play(); }).then(() => { last = ''; }).catch(e => { last = e.name; }), delay * 1000); return;
+    }
+    if (!ctx) return; const c = ctx;
+    const go = () => { try { SOUNDS[name](c, out, c.currentTime + 0.01 + delay, k); } catch {} };
+    if (c.state === 'running') go(); else if (Date.now() - tapped < 800) c.resume().then(go).catch(() => {});
   }
-  if (typeof document !== 'undefined') for (const e of ['pointerup', 'click', 'keydown']) document.addEventListener(e, wake, true);
-  return {play, SOUNDS, master, get on() { return on; }, set on(v) { on = v; if (v) wake(); }};
+  const info = () => [way === 'file' ? 'second way' : 'first way', way === 'web' ? `${ctx ? ctx.state : 'not started'}, clock ${ctx ? ctx.currentTime.toFixed(1) : '-'}` : '', last && 'error ' + last, 'silent-mode fix ' + (navigator.audioSession ? navigator.audioSession.type : 'not available'), navigator.standalone || matchMedia('(display-mode: standalone)').matches ? 'Home Screen app' : 'browser tab', (navigator.userAgent.match(/(iPhone OS|Version|Chrome)[ \/][\d_.]+/g) || []).join(' ')].filter(Boolean).join('; ');
+  if (typeof document !== 'undefined') {
+    for (const e of ['pointerup', 'click', 'keydown']) document.addEventListener(e, wake, true);
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible') { stale = true; pool = null; } });
+    addEventListener('pageshow', e => { if (e.persisted) { stale = true; pool = null; } });
+  }
+  return {play, SOUNDS, master, info, file, get way() { return way; }, set way(v) { way = v; wake(); }, get on() { return on; }, set on(v) { on = v; session(); if (v && tapped) wake(); }};
 })();
