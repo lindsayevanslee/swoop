@@ -93,6 +93,7 @@ addEventListener('resize', () => { if (G) fit(); }); document.fonts?.ready.then(
 // Every card in the pile is on show. While they fit, they fan out at full size. After that the older ones line up in rows,
 // oldest first, shrunk only as much as needed to keep every number readable, with the top card still large beside them.
 let shownPile = [];
+const WOODPECKER = `<svg class="wp" viewBox="88 34 132 100" aria-hidden="true">${$('phead').innerHTML}</svg>`; // the head from the big animation
 function drawPile(pile, flip) {
   const box = $('pond').getBoundingClientRect(), H = box.height, W = box.width, n = pile.length, out = [];
   const w = W - Math.min(W, H) * .34, top = H * .06, h = Math.min(H * .7, 170, w * .62), cw = h * .7, extra = flip ? cw + 14 : 0;
@@ -118,7 +119,7 @@ function drawAct(on) {
   if (!on) {
     const t = G.seats[s.turn], name = esc(t.name);
     a.innerHTML = s.turn === view() ? '<button disabled>Sending…</button>' : !G.code || t.bot ? `<button disabled>Waiting for ${name}</button>`
-      : Date.now() - poked < 5000 ? `<button disabled>Poked ${name}!</button>` : `<button id="poke">Waiting for ${name}. <u>Poke them</u></button>`;
+      : Date.now() - poked < 5000 ? `<button disabled>Pecked ${name}! ${WOODPECKER}</button>` : `<button id="poke">Waiting for ${name}. <u>Peck them</u> ${WOODPECKER}</button>`;
     return;
   }
   let text = 'Choose your cards', ok = false;
@@ -408,9 +409,23 @@ $('mstand').onclick = () => { $('menu').close(); if (live()) move(S.choose(G.s))
 $('mquit').onclick = () => { if (!G.code) store.set('local', null); leave(); };
 document.addEventListener('click', e => {
   if (e.target.closest('[data-close]')) e.target.closest('dialog').close();
-  if (e.target.closest('[data-rules]')) { const st = G ? G.s.strict : options().strict; $('rhigh').textContent = st ? 'If nothing you have is low enough, show one card, then take it and the whole pile into your hand. Your turn ends.' : 'If your card is higher than the top of the pile, you take the whole pile first, then play your card to start a new one.'; $('rules').showModal(); }
+  if (e.target.closest('[data-rules]')) { const st = G ? G.s.strict : options().strict; $('rhigh').textContent = st ? 'If nothing you have is low enough, show one card, then take it and the whole pile into your hand. Your turn ends.' : 'If your card is higher than the top of the pile, you take the whole pile first, then play your card to start a new one.'; document.querySelector('[data-ex=high] > span:last-child').textContent = st ? 'Take them all, turn ends' : 'Take the pile, then play it'; $('rules').showModal(); $('rules').scrollTop = 0; }
 });
 
+// Small worked examples for the rules, drawn with the game's own cards.
+{
+  const back = '<i class="mc mb"></i>', over = r => pics(1, r).replace('class="mc', 'class="mc on'), bird = BIRD.replace('<svg', '<svg class="wh"'), row = (...x) => x.map(y => `<span>${y}</span>`).join('');
+  const EX = {
+    deal: row(`Your hand <span class="fan">${back.repeat(11)}</span>`, `On the table <span>${['3', '9', '12', '6'].map(over).join('')}</span>`),
+    low: row(`Pile ${pics(1, '9')}`, `<b class="yes">Yes</b> ${pics(1, '9')} ${pics(2, '7')}`, `<b class="no2">Too high</b> ${pics(1, '12')}`),
+    high: row(`Pile ${pics(1, '8')}${pics(1, '4')}`, `You have ${pics(1, '11')}`, 'Take them all'),
+    four: row(`Pile ${pics(2, '6')}`, `You play ${pics(2, '6')}`, `Swoop! ${bird}`),
+    card: row(`Pile ${pics(1, '10')}${pics(1, '5')}${pics(1, '2')}`, `You play ${pics(1, 'SW')}`, `Swoop! ${bird}`),
+    mystery: row(`Uncovered ${back}`, `Flip it ${pics(1, '4')}`, 'It plays itself'),
+    score: row(`1 to 9 ${pics(1, '7')} 5 points`, `10 to 12 ${pics(1, '11')} 10 points`, `${pics(1, 'SW')} 50 points`)
+  };
+  document.querySelectorAll('[data-ex]').forEach(e => { e.innerHTML = EX[e.dataset.ex]; }); $('subpic').innerHTML = pics(1, 'SW');
+}
 $('me').value = clean(store.get('me')); drawNames();
 const invite = (location.hash.match(/^#game-([A-HJ-NP-Z]{6})$/) || [])[1], last = store.get('online'), saved = store.get('local'), hosted = store.get('host');
 if (hosted && CODE.test(hosted.code) && (!invite || invite === hosted.code) && S.valid(hosted.s) && Number.isInteger(hosted.rev) && Array.isArray(hosted.seats) && hosted.seats.length === hosted.s.n && N.validPeople(hosted.people)) resumeHost(hosted);

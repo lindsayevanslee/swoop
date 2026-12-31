@@ -34,6 +34,10 @@ async function turn(p) { // one tap-through turn, if it is this page's turn
   const one = await device(b, url);
   await one.screenshot({path: 'shot-setup.png', fullPage: true});
   A.ok(await one.locator('#host').isVisible() && await one.locator('#join').isVisible() && !(await one.locator('#startL').isVisible()), 'playing by code comes first');
+  A.match(await one.locator('#setup > p').first().innerText(), /by making fours of a kind or playing SWOOP! cards/); A.ok(await one.locator('#subpic .mc svg').isVisible());
+  A.ok(await one.evaluate(() => [...document.querySelectorAll('#herocards use')].every(u => u.getBoundingClientRect().width > 15 && document.querySelector(u.getAttribute('href')))), 'real birds on the home page cards');
+  for (const [w, k] of [[390, 'phone'], [900, 'wide']]) { await one.setViewportSize({width: w, height: k === 'phone' ? 700 : 1500}); await one.click('#setup [data-rules]'); A.equal(await one.locator('#rules .ex').count(), 7); A.equal(await one.evaluate(() => document.querySelector('#rules').scrollTop), 0, 'rules open at the top'); A.ok(await one.evaluate(() => [...document.querySelectorAll('#rules .ex')].every(x => x.children.length && x.scrollWidth <= x.clientWidth)));
+    await one.locator('#rules').screenshot({path: `shot-rules-${k}.png`}); await one.locator('#rules [data-close]').click(); } await one.setViewportSize({width: 390, height: 844}); console.log('ok pictures in the rules');
   const icons = await one.evaluate(async () => { // the Home Screen icon exists, is the right size and has no see-through parts (iPhones turn those black)
     const im = new Image(); im.src = document.querySelector('[rel=apple-touch-icon]').href; await im.decode(); const c = Object.assign(document.createElement('canvas'), {width: im.width, height: im.height}), x = c.getContext('2d'); x.drawImage(im, 0, 0); return [im.width, im.height, x.getImageData(0, 0, im.width, im.height).data.every((v, i) => i % 4 < 3 || v === 255)]; });
   A.deepEqual(icons, [180, 180, true]); console.log('ok home screen icon');
@@ -78,8 +82,8 @@ async function turn(p) { // one tap-through turn, if it is this page's turn
     A.ok(Date.now() - at < 15000, `play stopped (${hn}, ${gn}): ${now.slice(0, 400)}`); } };
   await some(4, 4); await g.screenshot({path: 'shot-guest.png'}); console.log('ok two devices');
   for (const [from, to] of [[g, h], [h, g]]) { // each pokes the other when it is their turn
-    let ok = false; for (let i = 0; i < 100 && !ok; i++) { if (await from.locator('#poke').count()) { await from.click('#poke'); ok = true; } else { await turn(from); if (!(await from.locator('#poke').count())) await turn(to); await from.waitForTimeout(300); } }
-    A.ok(ok, 'poke button shown'); await to.waitForSelector('#pecker:not([hidden])', {timeout: 5000}); A.match(await to.locator('#ptext').innerText(), /says hurry up/); await to.screenshot({path: 'shot-poke.png'}); A.match(await from.locator('#act').innerText(), /Poked/); A.ok(await from.locator('#pecker').isHidden());
+    let ok = false; for (let i = 0; i < 100 && !ok; i++) { if (await from.locator('#poke').count()) { A.match(await from.locator('#poke').innerText(), /Peck them/); A.ok(await from.locator('#poke .wp').isVisible()); await from.screenshot({path: 'shot-peck.png'}); await from.click('#poke'); ok = true; } else { await turn(from); if (!(await from.locator('#poke').count())) await turn(to); await from.waitForTimeout(300); } }
+    A.ok(ok, 'poke button shown'); await to.waitForSelector('#pecker:not([hidden])', {timeout: 5000}); A.match(await to.locator('#ptext').innerText(), /says hurry up/); await to.screenshot({path: 'shot-poke.png'}); A.match(await from.locator('#act').innerText(), /Pecked/); A.ok(await from.locator('#pecker').isHidden());
     await to.waitForSelector('#pecker', {state: 'hidden', timeout: 6000});
   }
   console.log('ok pokes both ways');
