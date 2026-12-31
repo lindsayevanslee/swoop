@@ -104,7 +104,11 @@ main{max-width:860px;margin:auto;padding:12px 16px 24px}
 #fx .big{position:absolute;inset:0;display:grid;place-items:center;font-size:56px;color:#fff;text-shadow:0 4px 0 var(--deep);animation:pop 1.3s both}
 @keyframes dive{0%{transform:translate(260px,-170px)}50%{transform:translate(-50px,20px)}100%{transform:translate(-520px,-190px)}}
 @keyframes pop{0%,25%{opacity:0;transform:scale(.6)}45%,80%{opacity:1;transform:none}100%{opacity:0}}
-#say{min-height:46px;margin:0 0 8px;text-align:center}
+#say{min-height:78px;margin:0 0 8px;text-align:center;line-height:1.5}.ev{display:block;margin-bottom:4px}
+.who{white-space:nowrap;font-weight:800}.who svg{width:26px;height:24px;margin-right:4px;vertical-align:-6px}
+.mc{display:inline-block;position:relative;width:27px;height:37px;margin:1px 2px;border-radius:5px;background:var(--cream);vertical-align:middle;text-align:left;padding:2px 3px;font:400 15px/1 "Lilita One",Nunito,sans-serif;overflow:hidden}.mc .bird{position:absolute;right:1px;bottom:1px;width:21px;height:20px}.mc.sw{background:#ffd0a8;padding:5px 1px}.mc.sw svg{width:100%;display:block}.mc u{text-decoration-thickness:1.5px;text-underline-offset:1px}
+.backs{display:grid;grid-template-columns:repeat(11,5px);width:58px;margin:4px auto 6px;min-height:14px}.backs i{width:8px;height:12px;margin-bottom:-2px;border-radius:2px;background:var(--hot);box-shadow:0 0 0 1px var(--deep)}.backs.none{display:block;width:auto}
+.cover .backs{grid-template-columns:repeat(11,16px);width:184px}.cover .backs i{width:24px;height:34px;margin-bottom:-8px;border-radius:4px}.cover .backs:not(.none){padding-bottom:10px}
 .c{position:relative;flex:none;width:52px;height:74px;min-height:0;padding:3px 6px;border-radius:8px;background:var(--cream);color:var(--ink);font:400 22px/1 "Lilita One",Nunito,sans-serif;text-align:left;box-shadow:0 0 0 1px rgba(20,40,43,.35);display:flex;flex-direction:column;align-items:flex-start}
 .c .bird{position:absolute;right:3px;bottom:3px;width:40px;height:39px}#pile .c .bird{width:54px;height:52px}
 .slot{position:relative;width:60px;height:83px}.slot .c{position:absolute;left:0;top:0}.slot .under{left:8px;top:9px}#act u{text-underline-offset:3px}
@@ -160,11 +164,11 @@ dialog ul{padding-left:20px;margin:0}dialog li{margin:7px 0}
 <dialog id="scores"><h2 id="sh"></h2><p id="sg" style="margin:-4px 0 12px"></p><div class="sc" id="sb"></div><p class="key" id="skey"><i></i>was a mystery card</p><div id="sbtn"></div></dialog>
 <dialog id="menu"><h2>Menu</h2><p id="mcode" style="margin:0"></p><button id="msound"></button><button id="mstand">Let the computer play this turn</button><button id="mquit">Leave this game</button><button class="go" data-close>Keep playing</button></dialog>
 
-<script src="engine.js?v=8"></script>
-<script src="relay.js?v=8"></script>
-<script src="net.js?v=8"></script>
-<script src="sound.js?v=8"></script>
-<script src="birds.js?v=8"></script>
-<script src="app.js?v=8"></script>
+<script src="engine.js?v=9"></script>
+<script src="relay.js?v=9"></script>
+<script src="net.js?v=9"></script>
+<script src="sound.js?v=9"></script>
+<script src="birds.js?v=9"></script>
+<script src="app.js?v=9"></script>
 </body>
 </html>

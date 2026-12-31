@@ -36,26 +36,30 @@ const cls = c => 'c' + (S.special(c.r) ? ' sp' : '');
 const BIRD = '<svg viewBox="-20 -180 200 190" aria-hidden="true"><use href="#king"/></svg>';
 const inner = c => S.special(c.r) ? '<svg viewBox="-20 -180 200 190" aria-hidden="true"><use href="#king"/></svg><small>Swoop</small>' : digits(c.r) + `<svg class="bird" aria-hidden="true"><use href="#b${c.r}"/></svg>`;
 const btn = (c, on) => `<button class="${cls(c)}${sel.includes(c.id) ? ' sel' : ''}${on && !sel.includes(c.id) && S.check(G.s, G.s.flip ? [...new Set([G.s.flip.id, c.id])] : [c.id]) ? ' dim' : ''}" style="${ink(c.r)}" data-id="${c.id}" aria-label="${NAME[c.r]}" aria-pressed="${sel.includes(c.id)}"${on ? '' : ' disabled'}>${inner(c)}</button>`;
+// Small pictures used in place of words. Each carries a spoken label for screen readers.
+const who = (i, name = esc(G.seats[i].name)) => `<span class="who">${face(i)}${name}</span>`;
+const pics = (k, r) => `<span class="pics" role="img" aria-label="${many(k, r)}">${`<i class="mc${S.special(r) ? ' sw' : ''}" style="${ink(r)}">${S.special(r) ? BIRD : digits(r) + `<svg class="bird"><use href="#b${r}"/></svg>`}</i>`.repeat(k)}</span>`;
+const backs = n => n ? `<div class="backs" role="img" aria-label="${cardsN(n)} in hand" title="${cardsN(n)} in hand">${'<i></i>'.repeat(n)}</div>` : '<div class="backs none">No hand left</div>'; // rows of 11, so a freshly dealt hand is one full row
 function describe(e) {
   if (!e) return '';
-  const w = e.who === view() && shown() ? 'You' : esc(G.seats[e.who].name);
-  if (e.type === 'flip') return `${w} flipped a mystery card: ${many(1, e.r)}.`;
-  if (e.type === 'take') return `${w} showed ${many(1, e.r)} and took ${cardsN(e.took)}.`;
-  return `${w} ${e.took ? `took ${cardsN(e.took)}, then ` : ''}played ${many(e.k, e.r)}${e.swoop && !S.special(e.r) ? ' and swooped' : ''}.`;
+  const w = who(e.who, e.who === view() && shown() ? 'You' : undefined);
+  if (e.type === 'flip') return `${w} flipped a mystery card: ${pics(1, e.r)}`;
+  if (e.type === 'take') return `${w} showed ${pics(1, e.r)} and took ${cardsN(e.took)}`;
+  return `${w} ${e.took ? `took ${cardsN(e.took)}, then ` : ''}played ${pics(e.k, e.r)}${e.swoop && !S.special(e.r) ? ' and swooped' : ''}`;
 }
 function render() {
   const s = G.s, v = view(), p = s.players[v], on = mine(), focus = document.activeElement?.dataset?.id;
   const order = G.seats.map((_, i) => (v + i) % s.n).slice(1);
   $('opps').innerHTML = order.map(i => {
     const q = s.players[i];
-    return `<div class="opp${live() && s.turn === i ? ' on' : ''}">${face(i)}<b>${esc(G.seats[i].name)}</b>${q.hand.length} in hand<div class="mini">${q.up.map((c, k) => c ? `<i class="${S.special(c.r) ? 'sw' : ''}${q.down[k] ? ' on' : ''}" style="${ink(c.r)}" title="${NAME[c.r]}">${S.special(c.r) ? BIRD : digits(c.r)}</i>` : q.down[k] ? '<i class="bk"></i>' : '<i class="no"></i>').join('')}</div></div>`;
+    return `<div class="opp${live() && s.turn === i ? ' on' : ''}">${face(i)}<b>${esc(G.seats[i].name)}</b>${backs(q.hand.length)}<div class="mini">${q.up.map((c, k) => c ? `<i class="${S.special(c.r) ? 'sw' : ''}${q.down[k] ? ' on' : ''}" style="${ink(c.r)}" title="${NAME[c.r]}">${S.special(c.r) ? BIRD : digits(c.r)}</i>` : q.down[k] ? '<i class="bk"></i>' : '<i class="no"></i>').join('')}</div></div>`;
   }).join('');
   $('pile').innerHTML = [...s.pile.slice(-4), ...(s.flip ? [s.flip] : [])].map((c, i, a) => `<div class="${cls(c)}" style="${ink(c.r)}${s.flip && i === a.length - 1 ? 'margin-left:14px;box-shadow:0 0 0 4px var(--hot)' : ''}">${inner(c)}</div>`).join('');
   const k = s.pile.length ? S.run(s) : 0;
   $('cnt').textContent = s.pile.length ? cardsN(s.pile.length) + (k > 1 ? `, ${k} of a kind` : '') : 'Empty: play anything';
   const t = G.seats[s.turn];
   if (G.note) { $('cnt').textContent = G.note; }
-  $('say').innerHTML = [describe(s.last), live() && s.phase === 'play' ? (on ? s.strict && s.phase === 'play' && S.stuck(s) ? '<b>Nothing low enough. Pick a card to show, then take the pile' + ([0, 1, 2, 3].some(i => S.canFlip(s, i)) ? ', or try a mystery card' : '') + '.</b>' : '<b>Your turn.</b>' : `<b>${esc(t.name)}’s turn.</b>`) : ''].join(' ');
+  $('say').innerHTML = [describe(s.last) && `<span class="ev">${describe(s.last)}</span>`, live() && s.phase === 'play' ? (on ? s.strict && s.phase === 'play' && S.stuck(s) ? '<b>Nothing low enough. Pick a card to show, then take the pile' + ([0, 1, 2, 3].some(i => S.canFlip(s, i)) ? ', or try a mystery card' : '') + '.</b>' : '<b>Your turn.</b>' : `<b>${who(s.turn, esc(t.name) + '’s')} turn</b>`) : ''].join(' ');
   const table = `<div class="set">${p.up.map((c, i) => `<div class="slot">${p.down[i] ? c ? '<span class="c bk under"></span>' : `<button class="c bk under${slot === i ? ' sel' : ''}" data-slot="${i}" aria-label="Mystery card" ${on && S.canFlip(s, i) ? '' : 'disabled'}></button>` : '<span class="c no under"></span>'}${c ? btn(c, on) : ''}</div>`).join('')}</div>`;
   let hand;
   if (shown()) {
@@ -63,7 +67,7 @@ function render() {
     const ord = r => S.special(r) ? 99 : S.VAL[r];
     hand = `<div class="hand">${Object.keys(g).sort((a, b) => ord(a) - ord(b)).map(r => `<div class="g">${g[r].map(c => btn(c, on)).join('')}</div>`).join('')}</div>`;
   } else if (live() && !t.bot) hand = `<div class="cover"><div class="big">Pass to ${esc(t.name)}</div><button class="go" id="reveal">I’m ${esc(t.name)}, show my cards</button></div>`;
-  else hand = `<div class="cover">${cardsN(p.hand.length)} in hand, hidden</div>`;
+  else hand = `<div class="cover">${backs(p.hand.length)}Hand hidden</div>`;
   $('mine').innerHTML = `<h2>${face(v)}${esc(G.seats[v].name)}</h2>${table}${hand}`;
   drawAct(on);
   if (focus) document.querySelector(`#mine [data-id="${Number(focus)}"]`)?.focus({preventScroll: true});
