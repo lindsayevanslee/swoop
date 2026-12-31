@@ -54,7 +54,7 @@ function render() {
     const q = s.players[i];
     return `<div class="opp${live() && s.turn === i ? ' on' : ''}">${face(i)}<b>${esc(G.seats[i].name)}</b>${backs(q.hand.length)}<div class="mini">${q.up.map((c, k) => c ? `<i class="${S.special(c.r) ? 'sw' : ''}${q.down[k] ? ' on' : ''}" style="${ink(c.r)}" title="${NAME[c.r]}">${S.special(c.r) ? BIRD : digits(c.r)}</i>` : q.down[k] ? '<i class="bk"></i>' : '<i class="no"></i>').join('')}</div></div>`;
   }).join('');
-  $('pile').innerHTML = [...s.pile.slice(-4), ...(s.flip ? [s.flip] : [])].map((c, i, a) => `<div class="${cls(c)}" style="${ink(c.r)}${s.flip && i === a.length - 1 ? 'margin-left:14px;box-shadow:0 0 0 4px var(--hot)' : ''}">${inner(c)}</div>`).join('');
+  shownPile = s.pile.slice(); // drawn at the end, once fit() has settled the size of the pond
   const k = s.pile.length ? S.run(s) : 0;
   $('cnt').textContent = s.pile.length ? cardsN(s.pile.length) + (k > 1 ? `, ${k} of a kind` : '') : 'Empty: play anything';
   const t = G.seats[s.turn];
@@ -85,9 +85,32 @@ function fit() {
   let lo = pick ? 17 : 8, hi = Math.floor(max * 20); const [l, st] = pick || [3, 11]; // sizes go in steps of 1/20, so cards do not twitch
   while (lo < hi) { const m = Math.ceil((lo + hi) / 2); set(l, st, m / 20); if (ok(true)) lo = m; else hi = m - 1; }
   set(l, st, lo / 20);
-  if (!ok(true)) g.classList.add('tight'); // an enormous hand on a tiny screen: only the hand scrolls
+  if (!ok(true)) g.classList.add('tight');
+  drawPile(G.s.pile, G.s.flip);
+  // an enormous hand on a tiny screen: only the hand scrolls
 }
 addEventListener('resize', () => { if (G) fit(); }); document.fonts?.ready.then(() => { if (G) fit(); });
+// Every card in the pile is on show. While they fit, they fan out at full size. After that the older ones line up in rows,
+// oldest first, shrunk only as much as needed to keep every number readable, with the top card still large beside them.
+let shownPile = [];
+function drawPile(pile, flip) {
+  const box = $('pond').getBoundingClientRect(), H = box.height, W = box.width, n = pile.length, out = [];
+  const w = W - Math.min(W, H) * .34, top = H * .06, h = Math.min(H * .7, 170, w * .62), cw = h * .7, extra = flip ? cw + 14 : 0;
+  const put = (c, x, y, hh, k = '') => out.push(`<div class="${cls(c)} pc ${k}" style="${ink(c.r)}--h:${hh.toFixed(1)}px;left:${x.toFixed(1)}px;top:${y.toFixed(1)}px${k.includes('old') ? ';--f:.38' : ''}">${inner(c)}</div>`);
+  let x0 = (W - w) / 2, step = n > 1 ? Math.min(h * .42, (w - cw - extra) / (n - 1)) : 0;
+  if (n < 2 || step >= h * .4) { // a simple fan
+    const full = (n ? cw + step * (n - 1) : 0) + (flip ? cw + (n ? 14 : 0) : 0); x0 = (W - full) / 2;
+    pile.forEach((c, i) => put(c, x0 + i * step, top, h)); if (flip) put(flip, x0 + full - cw, top, h, 'new');
+  } else {
+    const m = n - 1, room = w - cw - 8 - extra; let best = {hh: 0};
+    for (let r = 1; r <= 8; r++) { const per = Math.ceil(m / r), hh = Math.min((h - 3 * (r - 1)) / r, h * .8, room / (.7 + .5 * (per - 1))); if (hh > best.hh) best = {r, per, hh}; }
+    const {r, per, hh} = best, st = per > 1 ? Math.min(hh * .74, (room - hh * .7) / (per - 1)) : 0, short = m - per * (r - 1), y0 = top + (h - r * hh - 3 * (r - 1)) / 2;
+    x0 = (W - (hh * .7 + st * (per - 1) + 8 + cw + extra)) / 2;
+    pile.slice(0, m).forEach((c, i) => { const q = i < short ? [0, i + per - short] : [1 + Math.floor((i - short) / per), (i - short) % per]; put(c, x0 + q[1] * st, y0 + q[0] * (hh + 3), hh, hh < 26 ? 'old tiny' : 'old'); });
+    const bx = x0 + hh * .7 + st * (per - 1) + 8; put(pile[m], bx, top, h); if (flip) put(flip, bx + cw + 14, top, h, 'new');
+  }
+  $('pile').innerHTML = out.join('');
+}
 function drawAct(on) {
   const s = G.s, a = $('act'); a.hidden = !shown();
   if (!live()) { a.innerHTML = '<button class="go" id="seeScores">See scores</button>'; return; }
@@ -111,9 +134,25 @@ function drawAct(on) {
   }
   a.innerHTML = `<button class="go" id="play"${ok ? '' : ' disabled'}>${text}</button>`;
 }
-function swoopFx() {
-  $('fx').innerHTML = '<svg viewBox="-20 -180 200 190"><use href="#king"/></svg><div class="big">Swoop!</div>';
-  const mineFx = $('fx').firstChild; setTimeout(() => { if ($('fx').firstChild === mineFx) $('fx').innerHTML = ''; }, 1350);
+// The kingfisher dives in, takes the whole pile in its beak and carries it off. Called just before the emptied table is drawn.
+function swoopFx(cards) {
+  const fx = $('fx'), pond = $('pond').getBoundingClientRect(); drawPile(cards);
+  fx.innerHTML = `<div class="loot"></div><div class="big" style="left:${pond.left}px;top:${pond.top}px;width:${pond.width}px;height:${pond.height}px">SWOOP!</div>`;
+  const word = fx.lastChild, loot = fx.firstChild; setTimeout(() => { if (fx.lastChild === word) fx.innerHTML = ''; }, 1750);
+  if (matchMedia('(prefers-reduced-motion:reduce)').matches || !loot.animate) return;
+  const list = [...$('pile').children].map(e => { const r = e.getBoundingClientRect(), k = e.cloneNode(true); k.style.left = r.left + 'px'; k.style.top = r.top + 'px'; loot.append(k); return [k, r]; });
+  const hold = Math.min(pond.height * .6, 110), X = pond.left + pond.width / 2, Y = pond.top + pond.height * .16, T = 1300, B = Math.min(230, Math.max(130, innerWidth * .4)); // X, Y: where the beak closes
+  const bird = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); bird.setAttribute('class', 'flyer'); bird.setAttribute('viewBox', '-20 -180 200 190'); bird.innerHTML = $('king').innerHTML;
+  Object.assign(bird.style, {width: B + 'px', height: B * .95 + 'px', left: X - B * .02 + 'px', top: Y + 6 - B * .91 + 'px', transformOrigin: '2% 95.8%'}); loot.style.transformOrigin = `${X}px ${Y}px`; fx.insertBefore(bird, word);
+  const away = `translate(${-X - B * 1.3}px, ${-Y - B * .5}px) rotate(10deg)`, still = 'translate(0px, 0px) rotate(0deg)', lift = 'cubic-bezier(.45,0,.8,.55)', opt = {duration: T, fill: 'both'};
+  bird.animate([{transform: `translate(${innerWidth - X + B * .3}px, ${-Y - B * .4}px) rotate(-14deg)`, easing: 'cubic-bezier(.3,.1,.4,1)'}, {offset: .38, transform: still}, {offset: .46, transform: still, easing: lift}, {transform: away}], opt);
+  loot.animate([{transform: still}, {offset: .46, transform: still, easing: lift}, {transform: away}], opt);
+  [...bird.querySelectorAll('path')].slice(0, 2).forEach((wing, i) => { wing.style.transformOrigin = i ? '62px -72px' : '70px -74px'; wing.animate([{transform: 'scaleY(1)'}, {transform: 'scaleY(-.3)'}], {duration: 130, iterations: 12, direction: 'alternate', easing: 'ease-in-out'}); });
+  const spread = Math.min(56, list.length * 7);
+  list.forEach(([e, r], i) => { // gathered into a fan hanging from the beak, then swinging behind
+    const a = list.length > 1 ? (i / (list.length - 1) - .5) * -spread : 0, at = `translate(${X - r.left - r.width / 2}px, ${Y - r.top}px)`, z = `scale(${hold / r.height})`;
+    e.animate([{transform: 'none'}, {offset: .3, transform: 'none', easing: 'ease-in'}, {offset: .45, transform: `${at} rotate(${a}deg) ${z}`, easing: 'ease-out'}, {offset: .7, transform: `${at} rotate(${a - 26}deg) ${z}`}, {transform: `${at} rotate(${a - 14}deg) ${z}`}], opt);
+  });
 }
 // ---------- poking a slow player ----------
 let poked = 0, waitingPoke = null; const TITLE = document.title;
@@ -150,14 +189,17 @@ function showScores() {
 function changed(old) {
   const s = G.s;
   sel = s.flip && mine() ? [s.flip.id] : []; slot = null;
+  const l = s.last;
+  if (l?.swoop && s.moves !== old) { // the pile as it was last seen, plus what was just played
+    const all = [...shownPile, ...Array.from({length: l.k}, () => ({r: l.r}))]; swoopFx(l.took ? all.slice(-l.k) : all);
+  }
   render();
-  if (s.last?.swoop && s.moves !== old) swoopFx();
   if (s.moves !== old || !s.moves) noises(s);
   schedule();
 }
 function noises(s) {
   const l = s.last, play = SwoopSound.play;
-  if (!l) play('deal'); else if (l.type === 'flip') play('flip'); else if (l.type === 'take') play('take'); else if (l.swoop) { play('card', 0, l.k); play('swoop', 0.08); } else play('card', 0, l.k);
+  if (!l) play('deal'); else if (l.type === 'flip') play('flip'); else if (l.type === 'take') play('take'); else if (l.swoop) { play('card', 0, 1); play('swoop', 0.28); } else play('card', 0, l.k);
   if (!live()) play('end', l?.swoop ? 1.2 : 0.4); else if (mine() && l && l.who !== s.turn) play('turn', 0.45);
 }
 function move(a) {
@@ -169,7 +211,7 @@ function move(a) {
 }
 function schedule() {
   clearTimeout(timer);
-  if (!live()) { timer = setTimeout(showScores, G.s.last?.swoop ? 1400 : 700); return; }
+  if (!live()) { timer = setTimeout(showScores, G.s.last?.swoop ? 1800 : 700); return; }
   if ($('scores').open) $('scores').close();
   const flipped = G.s.phase === 'flip'; // a flipped mystery card shows for a moment, then plays itself
   if (!G.seats[G.s.turn].bot && !flipped) return;

@@ -22,14 +22,13 @@ const SwoopSound = (() => {
     deal: (c, o, t) => { for (let i = 0; i < 9; i++) flick(c, o, t + i * 0.065, 0.32, 2200 + (i % 3) * 350); },
     take: (c, o, t) => { for (let i = 0; i < 6; i++) flick(c, o, t + i * 0.05, 0.3, 2400 - i * 260); tone(c, o, t + 0.1, {type: 'triangle', from: 300, to: 130, len: 0.4, vol: 0.22}); },
     flip: (c, o, t) => { flick(c, o, t, 0.35, 1800); [659, 784, 988].forEach((f, i) => tone(c, o, t + 0.08 + i * 0.07, {type: 'triangle', from: f, len: 0.22, vol: 0.13})); },
-    // The dive: a rush of air from right to left like the bird, two kingfisher calls, then a splash.
+    // One breathy whoosh, like a bamboo stick swung through the air: it swells, peaks as the stick passes, then drops away fast.
+    // A thin stick hums at a pitch that follows its speed, so a narrow band of noise rises and falls with it. No notes, no splash.
     swoop: (c, o, t) => {
-      const p = c.createStereoPanner(); p.pan.setValueAtTime(0.8, t); p.pan.linearRampToValueAtTime(-0.8, t + 0.95); p.connect(o);
-      hiss(c, p, t, {q: 1.6, sweep: [[0, 350], [0.42, 3400], [0.95, 420]], pts: [[0.12, 0.16], [0.42, 0.85], [0.95, 0.0001]]});
-      hiss(c, p, t, {type: 'lowpass', q: 0.7, sweep: [[0, 160], [0.45, 900], [0.9, 130]], pts: [[0.4, 0.4], [0.9, 0.0001]]});
-      [0.04, 0.16].forEach(d => tone(c, p, t + d, {from: 2500, to: 3900, len: 0.1, vol: 0.12}));
-      hiss(c, o, t + 0.62, {type: 'highpass', q: 0.5, sweep: [[0, 1200], [0.4, 3800]], pts: [[0.02, 0.2], [0.42, 0.0001]]});
-      tone(c, o, t + 0.62, {from: 240, to: 620, len: 0.16, vol: 0.2});
+      const p = c.createStereoPanner(); p.pan.setValueAtTime(0.6, t); p.pan.linearRampToValueAtTime(-0.6, t + 0.5); p.connect(o);
+      hiss(c, p, t, {q: 3.2, sweep: [[0, 260], [0.24, 980], [0.5, 300]], pts: [[0.1, 0.12], [0.24, 1.5], [0.34, 0.5], [0.52, 0.0001]]});
+      hiss(c, p, t, {q: 0.9, sweep: [[0, 500], [0.24, 2100], [0.48, 600]], pts: [[0.12, 0.06], [0.24, 0.62], [0.33, 0.2], [0.48, 0.0001]]});
+      hiss(c, p, t, {type: 'lowpass', q: 0.5, sweep: [[0, 140], [0.24, 420], [0.5, 150]], pts: [[0.24, 0.5], [0.5, 0.0001]]});
     },
     // Woodpecker: two quick drum rolls on hollow wood.
     peck: (c, o, t) => { for (const [d, k] of [[0, 9], [0.8, 11]]) for (let i = 0; i < k; i++) SOUNDS.knock(c, o, t + d + i * 0.052, 0, 0.45 + 0.4 * Math.sin((i + 1) / (k + 1) * Math.PI)); },
