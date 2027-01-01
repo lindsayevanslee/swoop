@@ -9,6 +9,13 @@ const SwoopNet = (() => {
   const tidy = t => String(t || '').replace(/[\u0000-\u001f\u200b-\u200f\u202a-\u202e]/g, '').trim().slice(0, 14);
   const newCode = () => [...crypto.getRandomValues(new Uint8Array(6))].map(x => ABC[x % 24]).join('');
 
+  // Characters: 12 to pick from, never two the same. Keeps each wish that is still free, in seat order, then fills the gaps.
+  const CHARS = 12, isChar = c => int(c, 0, CHARS - 1);
+  const free = used => { for (let c = 0; c < CHARS; c++) if (!used.includes(c)) return c; };
+  function chars(wishes) {
+    const out = []; for (const w of wishes) out.push(isChar(w) && !out.includes(w) ? w : null);
+    return out.map((c, i) => c ?? (out[i] = free(out)));
+  }
   const over = s => s.phase === 'roundEnd' || s.phase === 'gameEnd';
   // One player's view: other hands become a count, mystery cards become 1, set-aside cards are left out.
   // Once the round is over, everyone's leftover cards are shown.
@@ -28,16 +35,17 @@ const SwoopNet = (() => {
         && (!/End$/.test(s.phase) || (int(s.winner, 0, s.n - 1) && s.gained.length === s.n && s.gained.every(x => int(x, 0, 1e5))))
         && s.pile.length < 217 && s.pile.every(card) && s.players.length === s.n
         && s.players.every((p, i) => p.hand.length < 217 && p.hand.every(c => i === m.me || over(s) ? card(c) : c === 0) && p.up.length === 4 && p.up.every(c => c === null || card(c)) && p.down.length === 4 && p.down.every(c => c === null || (over(s) ? card(c) : c === 1)))
-        && m.seats.length === s.n && m.seats.every(x => typeof x.name === 'string' && typeof x.bot === 'boolean');
+        && m.seats.length === s.n && m.seats.every(x => typeof x.name === 'string' && typeof x.bot === 'boolean' && (x.c === undefined || isChar(x.c)));
     } catch { return false; }
   }
   const validPeople = p => Array.isArray(p) && p.length > 0 && p.length < 9 && p.every((x, i) => x && typeof x.name === 'string' && (i === 0 ? x.key === '' : KEY.test(x.key)));
 
   // The host's side of the table. Knows nothing about the network: a "conn" only needs send() and close().
   class Room {
-    constructor(people, on) { this.seats = people.map(x => ({...x, conn: null})); this.on = on; this.started = false; this.last = null; }
+    constructor(people, on) { const cs = chars(people.map(x => x.c)); this.seats = people.map((x, i) => ({...x, c: cs[i], conn: null})); this.on = on; this.started = false; this.last = null; }
     label(i) { return this.seats[i].name || 'Player ' + (i + 1); } // no name given: numbered by seat
-    people() { return this.seats.map(({key}, i) => ({name: this.label(i), key})); }
+    people() { return this.seats.map(({key, c}, i) => ({name: this.label(i), key, c})); }
+    pick(i, c) { if (this.started || !isChar(c) || this.seats.some(x => x.c === c)) return; this.seats[i].c = c; this.lobby(); } // first come, first served
     rename(i, name) { const t = tidy(name); if (this.started || this.seats[i].name === t) return; this.seats[i].name = t; this.lobby(); }
     say(conn, m) { try { conn.send(m); } catch {} }
     refuse(conn, why) { this.say(conn, {t: 'no', why}); setTimeout(() => { try { conn.close(); } catch {} }, 500); }
@@ -46,7 +54,7 @@ const SwoopNet = (() => {
       if (m.t === 'ping') { // also repairs a message that got lost on the way
         const x = this.seats.find(y => y.conn === conn);
         if (x && this.started && this.last && m.rev !== this.last.rev) return this.show(x);
-        if (x && !this.started) { this.rename(this.seats.indexOf(x), m.name); return this.say(conn, {t: 'lobby', names: this.people().map(y => y.name), me: this.seats.indexOf(x)}); }
+        if (x && !this.started) { this.rename(this.seats.indexOf(x), m.name); this.pick(this.seats.indexOf(x), m.c); return this.say(conn, this.lobbyFor(this.seats.indexOf(x))); }
         return this.say(conn, {t: 'pong'});
       }
       if (m.t === 'hi') {
@@ -54,7 +62,7 @@ const SwoopNet = (() => {
         let x = this.seats.find(y => y.key === m.key);
         if (!x && this.started) return this.refuse(conn, 'started');
         if (!x && this.seats.length > 7) return this.refuse(conn, 'full');
-        if (!x) { if (this.seats.some(y => y.conn === conn)) return; this.seats.push(x = {key: m.key, name: tidy(m.name), conn: null}); }
+        if (!x) { if (this.seats.some(y => y.conn === conn)) return; const used = this.seats.map(y => y.c); this.seats.push(x = {key: m.key, name: tidy(m.name), c: isChar(m.c) && !used.includes(m.c) ? m.c : free(used), conn: null}); }
         if (x.conn && x.conn !== conn) { const old = x.conn; x.conn = null; try { old.close(); } catch {} }
         x.conn = conn;
         if (this.started) { if (this.last) this.show(x); } else this.lobby();
@@ -77,14 +85,14 @@ const SwoopNet = (() => {
       x.conn = null;
       if (!this.started) { this.seats = this.seats.filter(y => y !== x); this.lobby(); }
     }
+    lobbyFor(me) { const p = this.people(); return {t: 'lobby', names: p.map(x => x.name), chars: p.map(x => x.c), me}; }
     lobby() {
-      const names = this.people().map(x => x.name);
-      this.seats.forEach((x, me) => x.conn && this.say(x.conn, {t: 'lobby', names, me}));
-      this.on.people(names);
+      this.seats.forEach((x, me) => x.conn && this.say(x.conn, this.lobbyFor(me)));
+      const p = this.people(); this.on.people(p.map(x => x.name), p.map(x => x.c));
     }
     show(x) {
       const {s, rev, seats} = this.last, me = this.seats.indexOf(x);
-      this.say(x.conn, {t: 'game', me, rev, seats: seats.map(({name, bot}) => ({name, bot})), s: redact(s, me)});
+      this.say(x.conn, {t: 'game', me, rev, seats: seats.map(({name, bot, c}) => ({name, bot, c})), s: redact(s, me)});
     }
     deal(g) { this.last = g; this.seats.forEach(x => x.conn && this.show(x)); }
   }
@@ -164,7 +172,8 @@ const SwoopNet = (() => {
     serve(code, room, relay).then(async y => { x = y; if (stop) return y.close(); await y.bus.ready; on.note(''); });
     return {code, room, kick: () => x?.kick(), close() { stop = true; x?.close(); }};
   }
-  function join({code, key, name, on, relay = R}) {
+  function join({code, key, name, char, on, relay = R}) {
+    let wish = null, wished = 0; // a character just tapped, repeated until the host answers
     let stop = false, been = false, bus = null, l = null, timer = 0, rev = -1, want = null, round = 0;
     const quit = m => { close(); on.stop(m); };
     function close() { stop = true; clearInterval(timer); bus?.close(); }
@@ -180,13 +189,15 @@ const SwoopNet = (() => {
         if (stop || turn !== round) return;
         if (d[0] === 0 && !l) {
           const m = await unseal(k.key, from, d); if (!m || !isPub(m.p) || l) return;
-          l = line(await shared(me, m.p, k.salt), wrap, top, g); heard = Date.now(); l.send({t: 'hi', key, name}); return;
+          l = line(await shared(me, m.p, k.salt), wrap, top, g); heard = Date.now(); l.send({t: 'hi', key, name, c: char}); return;
         }
         if (d[0] !== 1 || !l) return;
         const m = await l.read(from, d); if (!m || stop) return;
         heard = Date.now();
         if (m.t === 'no') return quit(m.why === 'full' ? 'That game already has eight players.' : 'That game has already started without you.');
-        if (m.t === 'lobby' && Array.isArray(m.names) && m.names.length < 9 && int(m.me, 0, 7)) { if (!been) on.note(''); been = true; on.lobby(m); }
+        if (m.t === 'lobby' && Array.isArray(m.names) && m.names.length < 9 && int(m.me, 0, 7)) {
+          m.chars = chars(m.names.map((_, i) => Array.isArray(m.chars) ? m.chars[i] : null)); char = m.chars[m.me]; if (char === wish || Date.now() - wished > 6000) wish = null;
+          if (!been) on.note(''); been = true; on.lobby(m); }
         if (m.t === 'poke' && int(m.from, 0, 7)) on.poke(m.from);
         if (m.t === 'game' && validView(m)) { been = true; if (m.rev >= rev) { rev = m.rev; want = null; } on.game(m); }
       }
@@ -204,13 +215,13 @@ const SwoopNet = (() => {
         if (Date.now() - heard > 14000) { on.note('Reconnecting to the host…'); return go(); }
         if (++n % 2) return;
         if (want) l.send({t: 'act', ...want}); // still no answer: ask again
-        l.send({t: 'ping', rev, name});
+        l.send({t: 'ping', rev, name, ...(wish !== null && {c: wish})});
       }
       timer = setInterval(tick, 2000); b.ready.then(tick);
     }
     go().catch(() => quit('This browser can’t play online. Try a current version of Safari, Chrome or Firefox.'));
-    return {poke() { l?.send({t: 'poke'}); }, rename(x) { name = x; l?.send({t: 'ping', rev, name}); }, act(r, a) { want = {rev: r, a}; l?.send({t: 'act', ...want}); }, kick: () => bus?.kick(), close};
+    return {poke() { l?.send({t: 'poke'}); }, pick(c) { wish = c; wished = Date.now(); l?.send({t: 'ping', rev, name, c}); }, rename(x) { name = x; l?.send({t: 'ping', rev, name}); }, act(r, a) { want = {rev: r, a}; l?.send({t: 'act', ...want}); }, kick: () => bus?.kick(), close};
   }
-  return {CODE, redact, validView, validPeople, Room, host, reopen, join};
+  return {CODE, CHARS, chars, redact, validView, validPeople, Room, host, reopen, join};
 })();
 if (typeof module !== 'undefined') module.exports = SwoopNet;

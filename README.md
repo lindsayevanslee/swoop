@@ -29,6 +29,8 @@ Everyone gets 19 cards:
 - 4 **face-up cards**, one covering each mystery card. Everyone can see these.
 - 11 cards in your **hand**, which only you can see.
 
+Players can each pick one of 12 bird characters before the cards are dealt. This is only for looks.
+
 A random player starts the first round. The start then moves to the next player each round.
 
 ### Your turn

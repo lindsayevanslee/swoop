@@ -47,6 +47,7 @@ async function turn(p) { // one tap-through turn, if it is this page's turn
   await one.fill('#count', '1234'); await one.reload(); A.equal(await one.inputValue('#count'), '1234', 'remembered'); await one.locator('#byRounds').check(); A.equal(await one.inputValue('#count'), '7'); await one.screenshot({path: 'shot-rounds.png', fullPage: true}); await one.click('#local summary');
   A.equal(await one.locator('#names input').count(), 1); A.match(await one.locator('#names').innerText(), /Player 1 \(you\)/); A.equal(await one.inputValue('#bots'), '2'); await one.screenshot({path: 'shot-open.png', fullPage: true}); await one.click('#addName');
   A.equal(await one.inputValue('#bots'), '1'); await one.click('#addName'); A.equal(await one.inputValue('#bots'), '0'); await one.selectOption('#bots', '2'); await one.click('[data-drop="2"]'); A.equal(await one.inputValue('#bots'), '2', 'a chosen number is kept'); await one.selectOption('#bots', '1');
+  await one.click('[data-pick="0"]'); A.equal(await one.locator('#cpick button').count(), 12); A.ok(await one.evaluate(() => [...document.querySelectorAll('#cpick button')].every(x => x.scrollWidth <= x.clientWidth)), 'names fit their tiles'); A.ok(await one.locator('#cpick [data-char="1"]').isDisabled()); await one.screenshot({path: 'shot-chars.png'}); await one.click('#cpick [data-char="11"]'); A.ok((await one.locator('[data-pick="0"]').getAttribute('aria-label')).startsWith('Peacock'));
   await one.fill('#n0', '<b>Ana'); await one.fill('#n1', 'Ben'); await one.click('#startL'); await one.click('#bscore'); A.match(await one.locator('#sg').innerText(), /Round 1 of 7/); await one.locator('#scores [data-close]').click();
   await one.waitForSelector('#reveal', {timeout: 15000});
   A.equal(await one.locator('.hand').count(), 0, 'hand hidden before the tap');
@@ -72,6 +73,8 @@ async function turn(p) { // one tap-through turn, if it is this page's turn
   await h.waitForFunction(() => document.querySelector('#lseats').textContent.includes('Dana'), null, {timeout: 60000});
   await h.waitForFunction(() => document.querySelectorAll('#lseats li').length === 2, null, {timeout: 40000}); await g.screenshot({path: 'shot-invite.png'});
   await g.fill('#lname', ''); await h.waitForFunction(() => /Player 2/.test(document.querySelector('#lseats').textContent)); await g.fill('#lname', 'Dee'); await h.waitForFunction(() => /Dee/.test(document.querySelector('#lseats').textContent));
+  const has = (p, c, q) => p.waitForFunction(([c, q]) => document.querySelector(`#lpick [data-char="${c}"]`).matches(q), [c, q], {timeout: 8000}); // everyone picks a character
+  await g.click('#lpick [data-char="10"]'); await has(h, 10, ':disabled'); await has(g, 10, '[aria-pressed=true]'); await h.click('#lpick [data-char="4"]'); await has(g, 4, ':disabled'); await g.screenshot({path: 'shot-pick.png', fullPage: true}); console.log('ok picking characters');
   await h.screenshot({path: 'shot-lobby.png'}); A.ok(await g.locator('#begin').isHidden(), 'only the host deals'); console.log('ok invite link, names');
   await h.click('#begin'); await g.waitForSelector('#game:not([hidden])');
   let hn = 0, gn = 0;
@@ -81,6 +84,7 @@ async function turn(p) { // one tap-through turn, if it is this page's turn
     const now = await h.locator('#game').innerText(); if (now !== last) { last = now; at = Date.now(); }
     if (await h.locator('#next').isVisible()) await h.click('#next');
     A.ok(Date.now() - at < 15000, `play stopped (${hn}, ${gn}): ${now.slice(0, 400)}`); } };
+  for (const p of [h, g]) { const f = await p.evaluate(() => [document.querySelector('#mine h2 svg').innerHTML, document.querySelectorAll('.opp > svg').length, new Set([...document.querySelectorAll('#mine h2 svg, .opp > svg')].map(x => x.innerHTML)).size]); A.ok(f[0].includes(p === g ? '#ffd23f' : '#3a1512'), 'keeps the chosen character in the game'); A.equal(f[2], f[1] + 1, 'all different'); }
   await some(4, 4); await g.screenshot({path: 'shot-guest.png'}); console.log('ok two devices');
   for (const [from, to] of [[g, h], [h, g]]) { // each pokes the other when it is their turn
     let ok = false; for (let i = 0; i < 100 && !ok; i++) { if (await from.locator('#poke').count()) { A.match(await from.locator('#poke').innerText(), /Peck them/); A.ok(await from.locator('#poke .wp').isVisible()); await from.screenshot({path: 'shot-peck.png'}); await from.click('#poke'); ok = true; } else { await turn(from); if (!(await from.locator('#poke').count())) await turn(to); await from.waitForTimeout(300); } }

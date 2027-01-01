@@ -103,3 +103,17 @@ test('relay packets follow the MQTT 3.1.1 layout', () => {
   for (let i = 0; i < two.length; i += 777) read(two.slice(i, i + 777));
   A.equal(got.length, 2); A.equal(got[1][0], 3); A.equal(got[1][1].topic, 't'); A.deepEqual(got[1][1].data, big);
 });
+
+test('characters: never two the same, first come first served, locked at the deal', () => {
+  A.deepEqual(N.chars([3, 3, undefined, '<b>', 99, 0]), [3, 1, 2, 4, 5, 0]); A.equal(new Set(N.chars(Array(8).fill(7))).size, 8);
+  const r = new N.Room([{name: 'Host', key: '', c: 5}], {people() {}}), a = conn(), b = conn(), cs = () => r.people().map(x => x.c);
+  r.receive(a, {t: 'hi', key: key(1), name: 'A', c: 5}); r.receive(b, {t: 'hi', key: key(2), name: 'B', c: 9}); A.deepEqual(cs(), [5, 0, 9]); A.deepEqual(a.last.chars, [5, 0, 9]);
+  r.receive(a, {t: 'ping', rev: -1, name: 'A', c: 9}); A.deepEqual(cs(), [5, 0, 9], 'taken'); A.deepEqual(a.last.chars, [5, 0, 9], 'and told so');
+  for (const c of ['<b>', -1, 12, 1.5, null]) r.receive(a, {t: 'ping', rev: -1, name: 'A', c}); A.deepEqual(cs(), [5, 0, 9]);
+  r.receive(a, {t: 'ping', rev: -1, name: 'A', c: 11}); A.deepEqual(b.last.chars, [5, 11, 9]); r.receive(b, {t: 'ping', rev: -1, name: 'B', c: 0}); A.deepEqual(cs(), [5, 11, 0], 'a freed one can be taken');
+  r.started = true; r.receive(a, {t: 'ping', rev: 1, c: 2}); r.pick(0, 3); A.deepEqual(cs(), [5, 11, 0]);
+  const m = {rev: 1, me: 1, seats: [5, 11, '<b>'].map(c => ({name: 'a', bot: false, c})), s: N.redact(S.newGame({n: 3}), 1)}; A.equal(N.validView(m), false); m.seats[2].c = 0; A.ok(N.validView(m));
+});
+test('a guest picks a character through the relay', async () => {
+  const o = await online({copies: 2}), a = o.guest(0); await wait(() => a.lobby); a.link.pick(8); await wait(() => a.lobby.chars[1] === 8); a.link.close(); o.h.close();
+});

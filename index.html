@@ -25,6 +25,8 @@ button.go{background:var(--hot);color:#2a0f02}button:disabled{opacity:.6;cursor:
 :focus-visible{outline:3px solid #fff;outline-offset:2px}
 input,select{width:100%;min-height:44px;border:0;border-radius:12px;padding:8px 12px;background:var(--cream);color:var(--ink);color-scheme:light}
 .logo,#fx .big{font-style:italic;white-space:nowrap;letter-spacing:.01em}
+.picks{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.picks button{padding:6px 2px 5px;border:3px solid transparent;border-radius:14px;background:var(--water);color:var(--cream);font-size:13px;line-height:1.2}.picks svg{display:block;width:min(46px,80%);margin:0 auto 2px}.picks [aria-pressed=true]{border-color:var(--hot);background:#0a5a63}.picks button:disabled{opacity:.3}
+.row>.fb{flex:none;width:56px;height:52px;padding:4px}.fb svg{display:block;width:100%;height:100%}
 label{display:block;font-size:14px}[hidden]{display:none!important}
 main{max-width:860px;margin:auto;padding:12px 16px 24px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
@@ -76,10 +78,11 @@ main{max-width:860px;margin:auto;padding:12px 16px 24px}
 </main>
 
 <main id="lobby" hidden>
-<style>#lobby{display:grid;gap:14px;max-width:480px;padding-top:32px}#lnameL{background:var(--deep);border-radius:20px;padding:14px 18px 18px;font-size:18px;font-weight:800}#lnameL input{margin-top:8px}#lobby .big{font-size:clamp(52px,17vw,76px);letter-spacing:.06em;color:var(--hot)}#lobby ul{list-style:none;margin:0;padding:0;display:grid;gap:8px}#lobby li{display:flex;gap:10px;align-items:center}#lobby li svg{width:44px}</style>
+<style>#lobby{display:grid;gap:14px;max-width:480px;padding-top:32px}#lpickL{background:var(--deep);border-radius:20px;padding:14px 14px 16px}#lpickL>b{display:block;margin:0 4px 8px;font-size:18px}#lnameL{background:var(--deep);border-radius:20px;padding:14px 18px 18px;font-size:18px;font-weight:800}#lnameL input{margin-top:8px}#lobby .big{font-size:clamp(52px,17vw,76px);letter-spacing:.06em;color:var(--hot)}#lobby ul{list-style:none;margin:0;padding:0;display:grid;gap:8px}#lobby li{display:flex;gap:10px;align-items:center}#lobby li svg{width:44px}</style>
 <h1 style="font-size:32px" id="ltitle">Your game code</h1><div class="big" id="lcode"></div>
 <p style="margin:0" id="lhelp">Others open this same page, type their name and this code, then tap Join.</p>
 <button id="invite">Send invite link</button><label id="lnameL">What’s your name?<input id="lname" maxlength="14" autocomplete="off" enterkeyhint="done"></label>
+<div id="lpickL" role="group" aria-labelledby="lpt"><b id="lpt">Pick your character</b><div class="picks" id="lpick"></div></div>
 <ul id="lseats"></ul>
 <label id="lbotsL">Computer players<select id="lbots"></select></label>
 <p class="err" id="errB" role="alert"></p>
@@ -163,13 +166,14 @@ html:has(body.playing){overflow:hidden;overscroll-behavior:none}body.playing{hei
 <style>
 dialog{border:0;border-radius:20px;background:var(--cream);color:var(--ink);width:min(520px,calc(100% - 32px));max-height:86vh;overflow:auto;padding:20px}
 dialog::backdrop{background:rgba(4,34,38,.7)}dialog h2{font-size:28px;margin-bottom:10px}dialog button{width:100%;margin-top:10px}
-dialog ul{padding-left:20px;margin:0}dialog li{margin:7px 0}#rules li{margin:0 0 16px}
+dialog ul{padding-left:20px;margin:0}dialog li{margin:7px 0}#chars .picks button{width:auto;margin:0;padding-inline:0;letter-spacing:-.03em}#chars .picks{gap:6px}#rules li{margin:0 0 16px}
 .ex{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:7px;padding:9px 10px;border-radius:12px;background:#d3ebe8;font-size:14px;font-weight:800;line-height:1.2}.ex>span{display:inline-flex;align-items:center;gap:5px;flex-wrap:wrap}
 .ex .mc,#subpic .mc{box-shadow:0 0 0 1px #14282b66;color:var(--ink)}.ex .pics{white-space:normal}.mc.mb{background:var(--hot) repeating-radial-gradient(circle at 50% 120%,transparent 0 4px,#d9581e 5px 6px)}.mc.on{box-shadow:0 0 0 1px #14282b66,4px 5px 0 -1px var(--hot),4px 5px 0 0 #14282b66;margin-right:7px;margin-bottom:5px}
 .ex .fan .mc+.mc{margin-left:-20px}.ex .yes{color:#0b6b3a}.ex .no2{color:#b3221a}.ex .turnover{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}.ex .arr{width:22px;height:15px;flex:none}.ex .wh{width:34px;height:32px}#subpic .mc{vertical-align:-11px}
 .sc{display:grid;gap:12px}.sc .p{display:grid;grid-template-columns:1fr 64px 56px;align-items:baseline;border-top:1px solid #d9ccb0;padding-top:8px}.sc .p:first-child{border:0;padding:0}.sc span{text-align:right}
 .left{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:4px;margin-top:5px}.left i{min-width:28px;height:34px;padding:0 4px;border-radius:5px;font:800 15px/34px Nunito,sans-serif;text-align:center;background:#fff;box-shadow:0 0 0 1px #14282b55}.left .sw{background:#ffb27a}.left .my{box-shadow:0 0 0 3px var(--hot)}.key{font-size:14px;margin:12px 0 0}.key i{display:inline-block;width:14px;height:18px;border-radius:3px;background:#fff;box-shadow:0 0 0 3px var(--hot);margin:0 6px 0 3px;vertical-align:-4px}
 </style>
+<dialog id="chars"><h2 tabindex="-1" autofocus style="outline:0">Pick a character</h2><p style="margin:-4px 0 12px">For <b id="cwho"></b></p><div class="picks" id="cpick"></div><button data-close>Cancel</button></dialog>
 <dialog id="rules"><h2 tabindex="-1" autofocus style="outline:0">How to play</h2><ul>
 <li>You start with 11 cards in hand, 4 face up on the table, and a face-down mystery card under each of those.<div class="ex" data-ex="deal"></div></li>
 <li>Play one or more matching cards, from your hand or your face-up cards. They must be equal to or lower than the top of the pile.<div class="ex" data-ex="low"></div></li>
@@ -183,11 +187,11 @@ dialog ul{padding-left:20px;margin:0}dialog li{margin:7px 0}#rules li{margin:0 0
 <dialog id="menu"><h2>Menu</h2><p id="mcode" style="margin:0"></p><button id="msound"></button><button id="mtest">Test sound</button><button id="mstand">Let the computer play this turn</button><button id="mquit">Leave this game</button><button class="go" data-close>Keep playing</button></dialog>
 
 <dialog id="stest"><h2>Sound test</h2><p id="st1" style="margin:0"></p><button class="go" id="sagain">Play it again</button><button id="sno">I heard nothing</button><button id="syes">I heard it</button><p id="sinfo" class="key"></p></dialog>
-<script src="engine.js?v=14"></script>
-<script src="relay.js?v=14"></script>
-<script src="net.js?v=14"></script>
-<script src="sound.js?v=14"></script>
-<script src="birds.js?v=14"></script>
-<script src="app.js?v=14"></script>
+<script src="engine.js?v=15"></script>
+<script src="relay.js?v=15"></script>
+<script src="net.js?v=15"></script>
+<script src="sound.js?v=15"></script>
+<script src="birds.js?v=15"></script>
+<script src="app.js?v=15"></script>
 </body>
 </html>

@@ -12,9 +12,25 @@ const INK = {1: '#c8281e', 2: '#1565b3', 3: '#8a3fa0', 4: '#0b7a70', 5: '#b34700
 const ink = r => S.special(r) ? '' : `color:${INK[r]};`;
 const digits = r => r === '6' || r === '9' ? `<u>${r}</u>` : r;
 const cardsN = n => n + (n === 1 ? ' card' : ' cards');
-const BIRDS = [['#1674c4','#ff8142','#14282b'],['#22292e','#ffffff','#ff6a2b'],['#8a5a34','#f3dcb4','#e8a13a'],['#8fa3b3','#eef4f7','#f2b632'],['#c8281e','#3a1512','#f7a035'],['#f29ab0','#ffd9e2','#22292e'],['#f4c92e','#fff3b8','#d9581e'],['#6b4aa0','#d9c9f2','#ffc04a']];
-const BOTS = ['Puffin', 'Owl', 'Heron', 'Cardinal', 'Flamingo', 'Canary', 'Starling'];
-const face = i => { const [a, b, k] = BIRDS[i % 8]; return `<svg viewBox="0 0 60 54" aria-hidden="true"><path fill="${a}" d="M8 54Q2 8 30 6t22 48z"/><path fill="${a}" d="M24 10Q22 0 32 0q-2 6 4 10z"/><path fill="${b}" d="M14 34q0-16 16-10 16-6 16 10-2 14-16 14T14 34z"/><path fill="${k}" d="M23 33h14L30 45z"/><circle cx="21" cy="28" r="5" fill="#fff"/><circle cx="39" cy="28" r="5" fill="#fff"/><circle cx="22" cy="28" r="2.8" fill="#14282b"/><circle cx="38" cy="28" r="2.8" fill="#14282b"/></svg>`; };
+// The characters players can pick: name, feathers, face, beak, and anything extra drawn on top.
+const BIRDS = [
+  ['Kingfisher', '#1674c4', '#ff8142', '#14282b'], ['Puffin', '#22292e', '#ffffff', '#ff6a2b'],
+  ['Owl', '#8a5a34', '#f3dcb4', '#e8a13a', '<path fill="#8a5a34" d="M9 20L8 3l13 7zM51 20l1-17-13 7z"/>'], ['Heron', '#8fa3b3', '#eef4f7', '#f2b632', '<path fill="none" stroke="#14282b" stroke-width="2.6" stroke-linecap="round" d="M37 11q11-5 17 2M36 14q9-1 14 5"/>'],
+  ['Cardinal', '#c8281e', '#3a1512', '#f7a035', '<path fill="#c8281e" d="M19 13Q23 1 35-3q0 9 6 15z"/>'], ['Flamingo', '#f29ab0', '#ffd9e2', '#22292e'],
+  ['Canary', '#f4c92e', '#fff3b8', '#d9581e'], ['Starling', '#6b4aa0', '#d9c9f2', '#ffc04a', '<g fill="#e9d5f7"><circle cx="18" cy="15" r="1.3"/><circle cx="25" cy="12" r="1.3"/><circle cx="35" cy="12" r="1.3"/><circle cx="42" cy="15" r="1.3"/><circle cx="30" cy="17" r="1.3"/></g>'],
+  ['Parrot', '#3f9b3a', '#f6e27a', '#33363a', '<path fill="#d3301f" d="M15 15Q30-2 45 15q-15-6-30 0z"/>'], ['Robin', '#7b5a3c', '#e8452c', '#e8a13a'],
+  ['Toucan', '#1b1f22', '#ffd23f', '#ff7a1a', '<path fill="#ff7a1a" d="M20 33q10-5 20 0-1 15-10 19-9-4-10-19z"/><path fill="#14282b" d="M25 46q5 3 10 0-2 5-5 6-3-1-5-6z"/><path fill="none" stroke="#c9540a" stroke-width="1.5" d="M21 39q9 3 18 0"/>'],
+  ['Peacock', '#0f8f8a', '#c6f2e7', '#f2b632', '<path fill="none" stroke="#0f8f8a" stroke-width="1.8" d="M30 8V0M26 8l-7-6M34 8l7-6"/><g fill="#33408f" stroke="#f2b632" stroke-width="1.4"><circle cx="30" cy="0" r="2.6"/><circle cx="19" cy="1.5" r="2.6"/><circle cx="41" cy="1.5" r="2.6"/></g>']
+];
+const face = c => { const [, a, b, k, extra = ''] = BIRDS[c] || BIRDS[0]; return `<svg viewBox="0 -4 60 58" aria-hidden="true"><path fill="${a}" d="M8 54Q2 8 30 6t22 48z"/><path fill="${a}" d="M24 10Q22 0 32 0q-2 6 4 10z"/><path fill="${b}" d="M14 34q0-16 16-10 16-6 16 10-2 14-16 14T14 34z"/><path fill="${k}" d="M23 33h14L30 45z"/>${extra}<circle cx="21" cy="28" r="5" fill="#fff"/><circle cx="39" cy="28" r="5" fill="#fff"/><circle cx="22" cy="28" r="2.8" fill="#14282b"/><circle cx="38" cy="28" r="2.8" fill="#14282b"/></svg>`; };
+const seatFace = i => face(G.seats[i].c);
+const withChars = seats => { const cs = SwoopNet.chars(seats.map(x => x.c)); return seats.map((x, i) => ({...x, c: cs[i]})); };
+// The grid to pick from. Only redrawn when something changed, so a tap is never lost.
+function picker(el, mine, taken) {
+  const html = BIRDS.map(([name], c) => `<button type="button" data-char="${c}" aria-label="${name}${taken.includes(c) ? ', taken' : ''}" aria-pressed="${c === mine}"${taken.includes(c) ? ' disabled' : ''}>${face(c)}<span>${name}</span></button>`).join('');
+  if (el.dataset.now === html) return; const f = el.contains(document.activeElement) && document.activeElement.dataset.char; el.dataset.now = html; el.innerHTML = html; if (f) el.querySelector(`[data-char="${f}"]`)?.focus({preventScroll: true});
+}
+const myChar = () => { const c = store.get('char'); return Number.isInteger(c) ? c : undefined; };
 
 // G: the game on screen. seats: [{name, bot, id}], in the engine's player order.
 let G = null, sel = [], slot = null, unlocked = null, seen = 0, timer = 0, err = '';
@@ -37,7 +53,7 @@ const BIRD = '<svg viewBox="-20 -180 200 190" aria-hidden="true"><use href="#kin
 const inner = c => S.special(c.r) ? '<svg viewBox="-20 -180 200 190" aria-hidden="true"><use href="#king"/></svg><small>Swoop</small>' : digits(c.r) + `<svg class="bird" aria-hidden="true"><use href="#b${c.r}"/></svg>`;
 const btn = (c, on) => `<button class="${cls(c)}${sel.includes(c.id) ? ' sel' : ''}${on && !sel.includes(c.id) && S.check(G.s, G.s.flip ? [...new Set([G.s.flip.id, c.id])] : [c.id]) ? ' dim' : ''}" style="${ink(c.r)}" data-id="${c.id}" aria-label="${NAME[c.r]}" aria-pressed="${sel.includes(c.id)}"${on ? '' : ' disabled'}>${inner(c)}</button>`;
 // Small pictures used in place of words. Each carries a spoken label for screen readers.
-const who = (i, name = esc(G.seats[i].name)) => `<span class="who">${face(i)}${name}</span>`;
+const who = (i, name = esc(G.seats[i].name)) => `<span class="who">${seatFace(i)}${name}</span>`;
 const pics = (k, r) => `<span class="pics${k > 5 ? ' lots' : ''}" role="img" aria-label="${many(k, r)}">${`<i class="mc${S.special(r) ? ' sw' : ''}" style="${ink(r)}">${S.special(r) ? BIRD : digits(r) + `<svg class="bird"><use href="#b${r}"/></svg>`}</i>`.repeat(k)}</span>`;
 const backs = n => n ? `<div class="backs" role="img" aria-label="${cardsN(n)} in hand" title="${cardsN(n)} in hand">${'<i></i>'.repeat(n)}</div>` : '<div class="backs none">No hand left</div>'; // rows of 11, so a freshly dealt hand is one full row
 function describe(e) {
@@ -52,7 +68,7 @@ function render() {
   const order = G.seats.map((_, i) => (v + i) % s.n).slice(1);
   $('opps').innerHTML = order.map(i => {
     const q = s.players[i];
-    return `<div class="opp${live() && s.turn === i ? ' on' : ''}">${face(i)}<b>${esc(G.seats[i].name)}</b>${backs(q.hand.length)}<div class="mini">${q.up.map((c, k) => c ? `<i class="${S.special(c.r) ? 'sw' : ''}${q.down[k] ? ' on' : ''}" style="${ink(c.r)}" title="${NAME[c.r]}">${S.special(c.r) ? BIRD : digits(c.r)}</i>` : q.down[k] ? '<i class="bk"></i>' : '<i class="no"></i>').join('')}</div></div>`;
+    return `<div class="opp${live() && s.turn === i ? ' on' : ''}">${seatFace(i)}<b>${esc(G.seats[i].name)}</b>${backs(q.hand.length)}<div class="mini">${q.up.map((c, k) => c ? `<i class="${S.special(c.r) ? 'sw' : ''}${q.down[k] ? ' on' : ''}" style="${ink(c.r)}" title="${NAME[c.r]}">${S.special(c.r) ? BIRD : digits(c.r)}</i>` : q.down[k] ? '<i class="bk"></i>' : '<i class="no"></i>').join('')}</div></div>`;
   }).join('');
   shownPile = s.pile.slice(); // drawn at the end, once fit() has settled the size of the pond
   const k = s.pile.length ? S.run(s) : 0;
@@ -68,7 +84,7 @@ function render() {
     hand = `<div class="hand">${Object.keys(g).sort((a, b) => ord(a) - ord(b)).map(r => `<div class="g">${g[r].map(c => btn(c, on)).join('')}</div>`).join('')}</div>`;
   } else if (live() && !t.bot) hand = `<div class="cover"><div class="big">Pass to ${esc(t.name)}</div><button class="go" id="reveal">I’m ${esc(t.name)}, show my cards</button></div>`;
   else hand = `<div class="cover">${backs(p.hand.length)}Hand hidden</div>`;
-  $('mine').innerHTML = `<h2>${face(v)}<span>${esc(G.seats[v].name)}</span></h2>${table}${hand}`;
+  $('mine').innerHTML = `<h2>${seatFace(v)}<span>${esc(G.seats[v].name)}</span></h2>${table}${hand}`;
   drawAct(on);
   fit();
   if (focus) document.querySelector(`#mine [data-id="${Number(focus)}"]`)?.focus({preventScroll: true});
@@ -179,7 +195,7 @@ function showScores() {
   $('sh').textContent = over ? champs.join(' and ') + (champs.length > 1 ? ' tie for the win' : ' wins the game') : end ? G.seats[s.winner].name + ' went out' : 'Scores';
   const chip = (c, my) => `<i class="${S.special(c.r) ? 'sw' : ''}${my ? ' my' : ''}" style="${ink(c.r)}" title="${NAME[c.r]}${my ? ', mystery card' : ''}">${S.special(c.r) ? BIRD : digits(c.r)}</i>`;
   const rank = c => S.special(c.r) ? 99 : S.VAL[c.r], left = i => { const q = s.players[i]; return [...[...q.hand, ...q.up.filter(Boolean)].sort((x, y) => rank(x) - rank(y)).map(c => chip(c)), ...q.down.filter(Boolean).map(c => chip(c, true))].join(''); };
-  $('sb').innerHTML = '<div class="p"><b></b><span>Round</span><span>Total</span></div>' + G.seats.map((x, i) => [x, i]).sort((a, b) => s.scores[a[1]] - s.scores[b[1]]).map(([x, i]) => `<div class="p"><b>${esc(x.name)}</b><span>${end ? '+' + s.gained[i] : '–'}</span><span><b>${s.scores[i]}</b></span>${end ? `<div class="left">${left(i) || 'No cards left'}</div>` : ''}</div>`).join('');
+  $('sb').innerHTML = '<div class="p"><b></b><span>Round</span><span>Total</span></div>' + G.seats.map((x, i) => [x, i]).sort((a, b) => s.scores[a[1]] - s.scores[b[1]]).map(([x, i]) => `<div class="p"><b class="who">${seatFace(i)}${esc(x.name)}</b><span>${end ? '+' + s.gained[i] : '–'}</span><span><b>${s.scores[i]}</b></span>${end ? `<div class="left">${left(i) || 'No cards left'}</div>` : ''}</div>`).join('');
   $('skey').hidden = !end || !s.players.some(q => q.down.some(Boolean));
   const boss = !G.code || G.host;
   $('sbtn').innerHTML = (end ? boss ? `<button class="go" id="next">${over ? 'Play again' : 'Deal round ' + (s.round + 1)}</button>` : `<p>Waiting for ${esc(G.seats[0].name)} to deal.</p>` : '') + '<button data-close>Close</button>';
@@ -239,7 +255,8 @@ $('count').onchange = drawGoal; // tidies a blank or impossible number
 $('count').onfocus = () => $('count').select();
 drawGoal();
 const options = () => ({target: goal.by === 'points' ? goal.points : 0, rounds: goal.by === 'rounds' ? goal.rounds : 0, strict: $('strict').value === '1'});
-const botSeats = (k, from) => Array.from({length: k}, (_, i) => ({name: BOTS[(from + i - 1 + 7) % 7], bot: true, id: ''}));
+// Computers take the characters nobody picked, and are named after them.
+const botSeats = (k, used) => { const left = BIRDS.map((_, c) => c).filter(c => !used.includes(c)).sort((x, y) => (x === 0) - (y === 0)); return left.slice(0, k).map(c => ({name: BIRDS[c][0], bot: true, id: '', c})); };
 
 // ---------- online: the host's device runs the game; the others see only their own view ----------
 // Computer players: just enough to start, unless the person has chosen a number themselves.
@@ -270,8 +287,9 @@ function drawLobby() {
   const boss = room.host, names = room.names;
   $('lcode').textContent = room.code;
   $('ltitle').textContent = boss ? 'Your game code' : room.joining ? 'Joining game' : 'You’re in game';
+  picker($('lpick'), room.joining ? -1 : room.chars[room.me], room.joining ? [] : room.chars.filter((_, i) => i !== room.me)); $('lpickL').hidden = !!room.joining;
   $('lname').placeholder = 'Player ' + ((room.me || 0) + 1);
-  $('lseats').innerHTML = names.map((x, i) => `<li>${face(i)}<b>${esc(x)}</b>${i === room.me ? ' (you)' : ''}</li>`).join('');
+  $('lseats').innerHTML = names.map((x, i) => `<li>${face(room.chars[i])}<b>${esc(x)}</b>${i === room.me ? ' (you)' : ''}</li>`).join('');
   $('lbotsL').hidden = $('begin').hidden = $('invite').hidden = !boss;
   const lo = Math.max(0, 3 - names.length), hi = 8 - names.length;
   fill($('lbots'), lo, hi, bots('lbots', lo, hi));
@@ -279,7 +297,7 @@ function drawLobby() {
 }
 function fill(el, lo, hi, v) { el.innerHTML = Array.from({length: hi - lo + 1}, (_, i) => `<option>${lo + i}</option>`).join(''); el.value = String(v); }
 const hostEvents = {
-  people(names) { if (room) { if (!G && names.length > room.names.length) SwoopSound.play('join'); room.names = names; drawLobby(); } },
+  people(names, chars) { if (room) { room.chars = chars; if (!G && names.length > room.names.length) SwoopSound.play('join'); room.names = names; drawLobby(); } },
   poke(from) { if (!G || !live() || G.seats[G.s.turn].bot || from === G.s.turn) return; if (G.s.turn === 0) gotPoke(from); else link.room.poke(G.s.turn, from); },
   act(seat, rev, a) { if (G && live() && rev === G.rev && seat === G.s.turn) move(a); else if (G) link.room.deal(G); },
   note
@@ -290,8 +308,8 @@ async function guard(f) {
 }
 $('host').onclick = () => guard(async () => {
   const name = clean($('me').value); store.set('me', name);
-  link = await N.host({people: [{name, key: ''}], on: hostEvents});
-  enterLobby({code: link.code, host: true, me: 0, names: [name || 'Player 1'], ...options()});
+  link = await N.host({people: [{name, key: '', c: myChar()}], on: hostEvents});
+  enterLobby({code: link.code, host: true, me: 0, names: [name || 'Player 1'], chars: link.room.people().map(x => x.c), ...options()});
 });
 $('join').onclick = () => {
   const code = $('code').value.trim().toUpperCase(), name = clean($('me').value); store.set('me', name);
@@ -300,13 +318,13 @@ $('join').onclick = () => {
 };
 function enter(code, name) {
   link?.close(); $('errO').textContent = 'Connecting…';
-  link = N.join({code, key: cid, name, on: {
-    lobby(m) { store.set('online', code); const names = m.names.map((x, i) => clean(x) || 'Player ' + (i + 1)); if (G) return; enterLobby({code, host: false, me: m.me, names}); },
+  link = N.join({code, key: cid, name, char: myChar(), on: {
+    lobby(m) { store.set('online', code); const names = m.names.map((x, i) => clean(x) || 'Player ' + (i + 1)); if (G) return; enterLobby({code, host: false, me: m.me, names, chars: m.chars}); },
     game(m) {
       store.set('online', code);
       if (G && m.rev < G.rev) return;
       const first = !G, old = G ? G.s.moves : m.s.moves, same = G && G.rev === m.rev;
-      const seats = m.seats.map(x => ({name: clean(x.name) || 'Player', bot: x.bot}));
+      const seats = withChars(m.seats.map(x => ({name: clean(x.name) || 'Player', bot: x.bot, c: x.c})));
       G = {seats, s: m.s, rev: m.rev, code, host: false, me: m.me}; room = {code}; awake();
       if (first) { history.replaceState(null, '', '#game-' + code); $('errO').textContent = ''; show('game'); scrollTo(0, 0); }
       if (same) render(); else changed(old);
@@ -318,7 +336,7 @@ function enter(code, name) {
 $('begin').onclick = () => {
   const names = link.room.people().map(x => x.name), k = Math.min(8 - names.length, Number($('lbots').value));
   if (names.length + k < 3) { $('errB').textContent = 'Swoop needs at least three players. Add a computer.'; return; }
-  const seats = [...names.map(name => ({name, bot: false})), ...botSeats(k, names.length)];
+  const cs = link.room.people().map(x => x.c), seats = [...names.map((name, i) => ({name, bot: false, c: cs[i]})), ...botSeats(k, cs)];
   link.room.started = true;
   G = {seats, s: S.newGame({n: seats.length, target: room.target, rounds: room.rounds, strict: room.strict}), rev: 1, code: room.code, host: true, me: 0};
   show('game'); scrollTo(0, 0); save(); changed(0);
@@ -333,16 +351,20 @@ $('lname').oninput = () => { // everyone's list updates as you type
   const name = clean($('lname').value); store.set('me', name); $('me').value = name; clearTimeout(naming);
   naming = setTimeout(() => { if (G || !link) return; if (room.host) link.room.rename(0, name); else link.rename(name); }, 350);
 };
+$('lpick').onclick = e => {
+  const b = e.target.closest('[data-char]'); if (!b || b.disabled || !link) return; const c = Number(b.dataset.char); store.set('char', c); SwoopSound.play('join');
+  if (room.host) link.room.pick(0, c); else { link.pick(c); $('lpick').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); delete $('lpick').dataset.now; } // shown at once; the host has the last word
+};
 $('lname').onkeydown = e => { if (e.key === 'Enter') $('lname').blur(); };
 // Opened from an invite link: straight into the waiting room, which asks for a name.
 function invited(code) {
-  $('code').value = code; enter(code, clean(store.get('me'))); enterLobby({code, host: false, me: 1, names: [], joining: true});
+  $('code').value = code; enter(code, clean(store.get('me'))); enterLobby({code, host: false, me: 1, names: [], chars: [], joining: true});
   if (!$('lname').value) $('lname').focus();
 }
 addEventListener('hashchange', () => { const m = location.hash.match(/^#game-([A-HJ-NP-Z]{6})$/); if (m && !G && !room) invited(m[1]); });
 function resumeHost(d) {
   guard(async () => {
-    G = {seats: d.seats.map(x => ({name: clean(x.name) || 'Player', bot: x.bot === true})), s: d.s, rev: d.rev, code: d.code, host: true, me: 0};
+    G = {seats: withChars(d.seats.map(x => ({name: clean(x.name) || 'Player', bot: x.bot === true, c: x.c}))), s: d.s, rev: d.rev, code: d.code, host: true, me: 0};
     room = {code: d.code, host: true}; history.replaceState(null, '', '#game-' + d.code); show('game'); note('Reopening the game for the others…');
     link = N.reopen({code: d.code, people: d.people, on: hostEvents}); push(); awake(); changed(G.s.moves);
   });
@@ -350,18 +372,24 @@ function resumeHost(d) {
 
 // ---------- setup form and events ----------
 let people = [clean((store.get('names') || [])[0])]; // just you; add the others
+let chars = SwoopNet.chars([myChar()]), picking = 0;
 function drawNames() {
-  $('names').innerHTML = people.map((n, i) => `<div class="row"><label>Player ${i + 1}${i ? '' : ' (you)'}<input id="n${i}" maxlength="14" autocomplete="off" value="${esc(n)}"></label>${i ? `<button data-drop="${i}" aria-label="Remove player ${i + 1}">Remove</button>` : ''}</div>`).join('');
+  $('names').innerHTML = people.map((n, i) => `<div class="row"><button class="fb" data-pick="${i}" aria-label="${BIRDS[chars[i]][0]}. Change player ${i + 1}’s character">${face(chars[i])}</button><label>Player ${i + 1}${i ? '' : ' (you)'}<input id="n${i}" maxlength="14" autocomplete="off" value="${esc(n)}"></label>${i ? `<button data-drop="${i}" aria-label="Remove player ${i + 1}">Remove</button>` : ''}</div>`).join('');
   $('addName').hidden = people.length > 7;
   const lo = Math.max(0, 3 - people.length), hi = 8 - people.length; fill($('bots'), lo, hi, bots('bots', lo, hi));
 }
 $('code').onkeydown = e => { if (e.key === 'Enter') $('join').click(); };
 $('names').oninput = e => { people[Number(e.target.id.slice(1))] = e.target.value; };
-$('names').onclick = e => { const b = e.target.closest('[data-drop]'); if (b) { people.splice(Number(b.dataset.drop), 1); drawNames(); } };
-$('addName').onclick = () => { people.push(''); drawNames(); $('n' + (people.length - 1)).focus(); };
+$('names').onclick = e => {
+  const b = e.target.closest('[data-drop]'), f = e.target.closest('[data-pick]');
+  if (b) { people.splice(Number(b.dataset.drop), 1); chars.splice(Number(b.dataset.drop), 1); drawNames(); }
+  if (f) { picking = Number(f.dataset.pick); $('cwho').textContent = clean(people[picking]) || 'Player ' + (picking + 1); picker($('cpick'), chars[picking], chars.filter((_, i) => i !== picking)); $('chars').showModal(); }
+};
+$('cpick').onclick = e => { const b = e.target.closest('[data-char]'); if (!b) return; chars[picking] = Number(b.dataset.char); if (!picking) store.set('char', chars[0]); $('chars').close(); drawNames(); SwoopSound.play('join'); document.querySelector(`[data-pick="${picking}"]`).focus(); };
+$('addName').onclick = () => { people.push(''); chars = SwoopNet.chars([...chars, null]); drawNames(); $('n' + (people.length - 1)).focus(); };
 $('startL').onclick = () => {
   store.set('names', people);
-  const seats = [...people.map((n, i) => ({name: clean(n) || 'Player ' + (i + 1), bot: false, id: ''})), ...botSeats(Number($('bots').value), people.length)];
+  const seats = [...people.map((n, i) => ({name: clean(n) || 'Player ' + (i + 1), bot: false, id: '', c: chars[i]})), ...botSeats(Number($('bots').value), chars)];
   startLocal(seats, S.newGame({n: seats.length, ...options()}));
 };
 $('mine').onclick = e => {
@@ -430,6 +458,6 @@ $('me').value = clean(store.get('me')); drawNames();
 const invite = (location.hash.match(/^#game-([A-HJ-NP-Z]{6})$/) || [])[1], last = store.get('online'), saved = store.get('local'), hosted = store.get('host');
 if (hosted && CODE.test(hosted.code) && (!invite || invite === hosted.code) && S.valid(hosted.s) && Number.isInteger(hosted.rev) && Array.isArray(hosted.seats) && hosted.seats.length === hosted.s.n && N.validPeople(hosted.people)) resumeHost(hosted);
 else if (CODE.test(last) && (!invite || invite === last)) enter(last, clean(store.get('me')));
-else if (!invite && saved && S.valid(saved.s) && Array.isArray(saved.seats) && saved.seats.length === saved.s.n && saved.seats.some(x => x && !x.bot)) startLocal(saved.seats.map(x => ({name: clean(x.name) || 'Player', bot: x.bot === true, id: ''})), saved.s);
+else if (!invite && saved && S.valid(saved.s) && Array.isArray(saved.seats) && saved.seats.length === saved.s.n && saved.seats.some(x => x && !x.bot)) startLocal(withChars(saved.seats.map(x => ({name: clean(x.name) || 'Player', bot: x.bot === true, id: '', c: x.c}))), saved.s);
 else if (invite) invited(invite);
 }
