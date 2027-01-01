@@ -85,7 +85,7 @@ One person taps **Start a new game** and sends the invite link. That device runs
 
 Any mix of Wi-Fi and mobile data works. Devices send encrypted messages through three free public MQTT relays (EMQX, HiveMQ, Mosquitto) at once, so one being down does not matter. They are test services with no uptime guarantee; to use your own, change `URLS` in `relay.js` and `connect-src` in `index.html`.
 
-Tap the speech bubble on your character to send everyone one of 12 ready-made messages. Only the message's number is sent, never text. The list is `QUIPS` in `app.js`; if its length changes, change `QUIPS` in `net.js` too.
+Tap the speech bubble on your character to send everyone one of 14 ready-made messages. Only the message's number is sent, never text. The list is `QUIPS` in `app.js`; if its length changes, change `QUIPS` in `net.js` too.
 
 ## Files
 

@@ -172,8 +172,8 @@ function swoopFx(cards) {
   });
 }
 // ---------- ready-made messages ----------
-const QUIPS = ['Y’all be swoopin’', 'SWOOP!', 'SWOOP there it is!', 'Quit cheating', 'Nooooo!', 'Good game!', '\u{1FAEA}', '🙄', '👀', '😂', '😭', '🎉'];
-const isEmoji = q => q > 5;
+const QUIPS = ['Y’all be swoopin’', 'SWOOP!', 'SWOOP there it is!', 'Quit cheating', 'Nooooo!', 'Good game!', '\u{1FAEA}', '🙄', '👀', '😂', '😭', '🎉', 'I love this game', 'I hate this game']; // add new ones at the end: devices send the position, so moving them would mix up older versions
+const isEmoji = q => q > 5 && q < 12;
 // The distorted face is new; phones without it would show an empty box, so they get a drawing of it instead.
 // Real emoji are drawn in colour and missing ones as a plain box, so draw it in black and look for any colour.
 const hasNewFace = (() => { try { const c = document.createElement('canvas'); c.width = c.height = 40; const x = c.getContext('2d', {willReadFrequently: true}); x.font = '30px sans-serif'; x.fillText('\u{1FAEA}', 2, 32); const d = x.getImageData(0, 0, 40, 40).data; for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 200 && Math.max(d[i], d[i + 1], d[i + 2]) - Math.min(d[i], d[i + 1], d[i + 2]) > 60) return true; } catch {} return false; })();
@@ -208,7 +208,7 @@ function openQuips(from) {
   const r = from.getBoundingClientRect(), h = q.offsetHeight, w = q.offsetWidth;
   q.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.right - w)) + 'px'; q.style.top = Math.max(8, Math.min(innerHeight - h - 8, r.top > h + 16 ? r.top - h - 8 : r.bottom + 8)) + 'px';
 }
-$('quips').innerHTML = QUIPS.map((_, q) => `<button data-q="${q}" class="${isEmoji(q) ? 'em' : ''}">${quip(q)}</button>`).join('');
+$('quips').innerHTML = QUIPS.map((_, q) => q).sort((x, y) => isEmoji(x) - isEmoji(y) || x - y).map(q => `<button data-q="${q}" class="${isEmoji(q) ? 'em' : ''}">${quip(q)}</button>`).join('');
 document.addEventListener('click', e => {
   const q = e.target.closest('[data-q]'), c = e.target.closest('.chatb');
   if (q) say(Number(q.dataset.q)); else if (c) openQuips(c); else if (!e.target.closest('#quips')) $('quips').hidden = true;

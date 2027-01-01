@@ -10,7 +10,7 @@ const SwoopNet = (() => {
   const newCode = () => [...crypto.getRandomValues(new Uint8Array(6))].map(x => ABC[x % 24]).join('');
 
   // Characters: 12 to pick from, never two the same. Keeps each wish that is still free, in seat order, then fills the gaps.
-  const QUIPS = 12; // how many ready-made messages there are (the words are in app.js)
+  const QUIPS = 14; // how many ready-made messages there are (the words are in app.js)
   const CHARS = 12, isChar = c => int(c, 0, CHARS - 1);
   const free = used => { for (let c = 0; c < CHARS; c++) if (!used.includes(c)) return c; };
   function chars(wishes) {
