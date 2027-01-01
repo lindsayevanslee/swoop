@@ -2,9 +2,9 @@ const test = require('node:test'), A = require('node:assert'), S = require('./en
 const key = k => String(k).padStart(16, 'a');
 const conn = () => ({got: [], closed: false, send(m) { this.got.push(JSON.parse(JSON.stringify(m))); }, close() { this.closed = true; }, get last() { return this.got.at(-1); }});
 function table(k = 2) {
-  const acts = [], pokes = [], r = new N.Room([{name: 'Host', key: ''}], {people() {}, poke: x => pokes.push(x), act: (...a) => acts.push(a)}), c = [];
+  const acts = [], pokes = [], says = [], r = new N.Room([{name: 'Host', key: ''}], {people() {}, poke: x => pokes.push(x), say: (...x) => says.push(x), act: (...a) => acts.push(a)}), c = [];
   for (let i = 0; i < k; i++) { c.push(conn()); r.receive(c[i], {t: 'hi', key: key(i), name: 'P' + i}); }
-  return {r, c, acts, pokes};
+  return {r, c, acts, pokes, says};
 }
 const start = t => { t.r.started = true; const s = S.newGame({n: 3}); t.r.deal({s, rev: 1, seats: ['Host', 'P0', 'P1'].map(name => ({name, bot: false}))}); return s; };
 
@@ -116,4 +116,11 @@ test('characters: never two the same, first come first served, locked at the dea
 });
 test('a guest picks a character through the relay', async () => {
   const o = await online({copies: 2}), a = o.guest(0); await wait(() => a.lobby); a.link.pick(8); await wait(() => a.lobby.chars[1] === 8); a.link.close(); o.h.close();
+});
+
+test('messages: only numbers from the list, named by connection, limited in rate, sent to everyone else', () => {
+  const t = table(); t.r.receive(t.c[0], {t: 'say', q: 1}); A.equal(t.says.length, 0, 'not in the lobby'); start(t);
+  for (const q of ['<b>hi</b>', -1, N.QUIPS, 1.5, null, undefined, {}]) t.r.receive(t.c[0], {t: 'say', q}); t.r.receive(conn(), {t: 'say', q: 1}); A.equal(t.says.length, 0);
+  const mine = t.c[0].got.length; t.r.receive(t.c[0], {t: 'say', q: 3, from: 2, text: '<b>'}); t.r.receive(t.c[0], {t: 'say', q: 4}); A.deepEqual(t.says, [[1, 3]]);
+  A.deepEqual(t.c[1].last, {t: 'say', from: 1, q: 3}); A.equal(t.c[0].got.length, mine, 'not echoed to the sender'); t.r.tell(0, 5); A.deepEqual(t.c[0].last, {t: 'say', from: 0, q: 5});
 });

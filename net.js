@@ -10,6 +10,7 @@ const SwoopNet = (() => {
   const newCode = () => [...crypto.getRandomValues(new Uint8Array(6))].map(x => ABC[x % 24]).join('');
 
   // Characters: 12 to pick from, never two the same. Keeps each wish that is still free, in seat order, then fills the gaps.
+  const QUIPS = 12; // how many ready-made messages there are (the words are in app.js)
   const CHARS = 12, isChar = c => int(c, 0, CHARS - 1);
   const free = used => { for (let c = 0; c < CHARS; c++) if (!used.includes(c)) return c; };
   function chars(wishes) {
@@ -73,12 +74,17 @@ const SwoopNet = (() => {
         const x = this.seats[seat], now = Date.now(); if (now - (x.poked || 0) < 4500) return;
         x.poked = now; this.on.poke(seat);
       }
+      if (m.t === 'say' && seat > 0 && this.started && int(m.q, 0, QUIPS - 1)) { // only ever a number from the list, never text
+        const x = this.seats[seat], now = Date.now(); if (now - (x.said || 0) < 1400) return;
+        x.said = now; this.on.say(seat, m.q); this.tell(seat, m.q);
+      }
       if (m.t === 'act' && seat > 0 && this.started) {
         const a = m.a || {};
         if (a.do === 'play' && Array.isArray(a.ids) && a.ids.length < 13 && a.ids.every(Number.isInteger)) this.on.act(seat, m.rev, {do: 'play', ids: a.ids});
         else if (a.do === 'flip' && int(a.slot, 0, 3)) this.on.act(seat, m.rev, {do: 'flip', slot: a.slot});
       }
     }
+    tell(from, q) { this.seats.forEach((x, i) => { if (x.conn && i !== from) this.say(x.conn, {t: 'say', from, q}); }); }
     poke(to, from) { const c = this.seats[to]?.conn; if (c) this.say(c, {t: 'poke', from}); }
     drop(conn) {
       const x = this.seats.find(y => y.conn === conn); if (!x) return;
@@ -199,6 +205,7 @@ const SwoopNet = (() => {
           m.chars = chars(m.names.map((_, i) => Array.isArray(m.chars) ? m.chars[i] : null)); char = m.chars[m.me]; if (char === wish || Date.now() - wished > 6000) wish = null;
           if (!been) on.note(''); been = true; on.lobby(m); }
         if (m.t === 'poke' && int(m.from, 0, 7)) on.poke(m.from);
+        if (m.t === 'say' && int(m.from, 0, 7) && int(m.q, 0, QUIPS - 1)) on.say(m.from, m.q);
         if (m.t === 'game' && validView(m)) { been = true; if (m.rev >= rev) { rev = m.rev; want = null; } on.game(m); }
       }
       let n = 0;
@@ -220,8 +227,8 @@ const SwoopNet = (() => {
       timer = setInterval(tick, 2000); b.ready.then(tick);
     }
     go().catch(() => quit('This browser can’t play online. Try a current version of Safari, Chrome or Firefox.'));
-    return {poke() { l?.send({t: 'poke'}); }, pick(c) { wish = c; wished = Date.now(); l?.send({t: 'ping', rev, name, c}); }, rename(x) { name = x; l?.send({t: 'ping', rev, name}); }, act(r, a) { want = {rev: r, a}; l?.send({t: 'act', ...want}); }, kick: () => bus?.kick(), close};
+    return {say(q) { l?.send({t: 'say', q}); }, poke() { l?.send({t: 'poke'}); }, pick(c) { wish = c; wished = Date.now(); l?.send({t: 'ping', rev, name, c}); }, rename(x) { name = x; l?.send({t: 'ping', rev, name}); }, act(r, a) { want = {rev: r, a}; l?.send({t: 'act', ...want}); }, kick: () => bus?.kick(), close};
   }
-  return {CODE, CHARS, chars, redact, validView, validPeople, Room, host, reopen, join};
+  return {CODE, QUIPS, CHARS, chars, redact, validView, validPeople, Room, host, reopen, join};
 })();
 if (typeof module !== 'undefined') module.exports = SwoopNet;

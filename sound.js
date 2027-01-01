@@ -34,6 +34,8 @@ const SwoopSound = (() => {
     peck: (c, o, t) => { for (const [d, k] of [[0, 9], [0.8, 11]]) for (let i = 0; i < k; i++) SOUNDS.knock(c, o, t + d + i * 0.052, 0, 0.45 + 0.4 * Math.sin((i + 1) / (k + 1) * Math.PI)); },
     knock: (c, o, t, k, vol = 0.6) => { tone(c, o, t, {type: 'triangle', from: 880, to: 520, len: 0.05, vol: vol * 0.8}); hiss(c, o, t, {q: 2.5, sweep: [[0, 1900], [0.03, 1100]], pts: [[0.002, vol], [0.035, 0.0001]]}); },
     turn: (c, o, t) => { tone(c, o, t, {from: 659, len: 0.2, vol: 0.18}); tone(c, o, t + 0.13, {from: 880, len: 0.32, vol: 0.18}); },
+    // A short tweet; k shifts the pitch so each character has its own voice.
+    chat: (c, o, t, k = 0) => { const f = 1250 + (k % 12) * 110; tone(c, o, t, {from: f, to: f * 1.45, len: 0.09, vol: 0.16}); tone(c, o, t + 0.11, {from: f * 1.2, to: f * 0.9, len: 0.12, vol: 0.14}); },
     join: (c, o, t) => tone(c, o, t, {from: 420, to: 840, len: 0.2, vol: 0.4}),
     end: (c, o, t) => [523, 659, 784, 1047].forEach((f, i) => tone(c, o, t + i * 0.12, {type: 'triangle', from: f, len: i === 3 ? 0.7 : 0.25, vol: 0.2}))
   };
@@ -70,7 +72,7 @@ const SwoopSound = (() => {
   function play(name, delay = 0, k, always) { // always: even if the page is in the background
     if (!on || (document.visibilityState !== 'visible' && !always)) return;
     if (way === 'file') {
-      if (!pool) unlock(); const a = pool[turn++ % 4], u = file(name, name === 'card' ? Math.min(k || 1, 5) : 0);
+      if (!pool) unlock(); const a = pool[turn++ % 4], u = file(name, name === 'card' ? Math.min(k || 1, 5) : name === 'chat' ? k : 0);
       setTimeout(() => u.then(x => { a.src = x; return a.play(); }).then(() => { last = ''; }).catch(e => { last = e.name; }), delay * 1000); return;
     }
     if (!ctx) return; const c = ctx;

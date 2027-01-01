@@ -146,6 +146,19 @@ html:has(body.playing){overflow:hidden;overscroll-behavior:none}body.playing{hei
 <p id="say" role="status"></p></div>
 <div id="rcol"><div id="mine"></div><div id="act"></div></div>
 </main>
+<div id="talk" role="status"></div><div id="quips" role="group" aria-label="Send a message" hidden></div>
+<style>
+.chatb{position:relative;flex:none;width:48px;min-height:44px;padding:0;background:none}.chatb>svg:first-child{display:block;width:34px!important;margin:auto}.chatb .ci{position:absolute;right:-1px;top:-2px;width:21px!important;height:19px}
+.l2 .chatb{min-height:36px;width:46px}.l2 .chatb>svg:first-child{width:28px!important}.l3 .chatb{min-height:30px}.l3 .chatb>svg:first-child{width:24px!important}.l3 .chatb .ci{width:18px!important}
+#talk{position:fixed;inset:0;pointer-events:none;z-index:9}.bub{position:absolute;max-width:min(230px,70vw);padding:8px 13px;border-radius:16px;background:#fff;color:var(--ink);font:800 17px/1.2 Nunito,sans-serif;text-align:center;box-shadow:0 3px 10px rgba(4,34,38,.45),0 0 0 2px var(--ink);animation:bin .22s ease-out,bout .3s 4.2s ease-in forwards}
+.bub::after{content:"";position:absolute;left:calc(var(--tail) - 7px);bottom:-8px;width:12px;height:12px;background:#fff;border:solid var(--ink);border-width:0 2px 2px 0;transform:rotate(45deg)}.bub.up::after{bottom:auto;top:-8px;transform:rotate(225deg)}
+.bub.em{font-size:36px;line-height:1.1;padding:5px 12px}.emo{width:1.15em;height:1.15em;display:inline-block;vertical-align:-.2em}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.jig{animation:jig .36s ease-in-out 7;transform-origin:50% 90%}@keyframes jig{0%,100%{transform:none}25%{transform:rotate(-15deg) translateY(-3px)}75%{transform:rotate(15deg) translateY(-3px)}}
+@keyframes bin{from{opacity:0;transform:scale(.5)}}@keyframes bout{to{opacity:0}}
+#quips{position:fixed;z-index:10;width:min(330px,calc(100vw - 16px));padding:10px;border-radius:18px;background:var(--cream);box-shadow:0 8px 28px rgba(4,34,38,.6);display:grid;grid-template-columns:repeat(6,1fr);gap:7px}
+#quips button{grid-column:span 3;width:auto;margin:0;min-height:42px;padding:4px 6px;font-size:15px;line-height:1.15;background:var(--deep);color:var(--cream)}#quips .em{grid-column:span 1;font-size:24px;padding:0;background:#fff;box-shadow:inset 0 0 0 1px #14282b33}
+#scores .chatb{position:absolute;right:14px;top:14px;width:44px;margin:0}#scores .chatb .ci{position:static;width:30px!important;height:27px;display:block;margin:auto}#scores #sh{padding-right:48px}
+</style>
 <div id="pecker" role="status" hidden>
 <style>
 #pecker{position:fixed;right:0;bottom:84px;width:min(300px,82vw);pointer-events:none;z-index:9;animation:pin .3s ease-out both,pout .3s 3.1s ease-in both}
@@ -183,15 +196,15 @@ dialog ul{padding-left:20px;margin:0}dialog li{margin:7px 0}#chars .picks button
 <li>A mystery card is covered until you play it, and it can only be played by itself.<div class="ex" data-ex="mystery"></div></li>
 <li>First to clear hand, face-up and mystery cards ends the round. Everyone else scores what they have left.<div class="ex" data-ex="score"></div></li>
 <li>The game ends when someone reaches the points target, or after the number of rounds you chose. The lowest total wins.</li></ul><button class="go" data-close>Close</button></dialog>
-<dialog id="scores"><h2 id="sh"></h2><p id="sg" style="margin:-4px 0 12px"></p><div class="sc" id="sb"></div><p class="key" id="skey"><i></i>was a mystery card</p><div id="sbtn"></div></dialog>
+<dialog id="scores"><button class="chatb" id="schat" aria-label="Send a message"><svg class="ci" viewBox="0 0 24 22" aria-hidden="true"><path fill="#07474f" d="M4 2h16q3 0 3 3v8q0 3-3 3h-8l-6 5v-5H4q-3 0-3-3V5q0-3 3-3z"/><g fill="#fff5e2"><circle cx="7.5" cy="9" r="1.6"/><circle cx="12" cy="9" r="1.6"/><circle cx="16.5" cy="9" r="1.6"/></g></svg></button><h2 id="sh" tabindex="-1" autofocus style="outline:0"></h2><p id="sg" style="margin:-4px 0 12px"></p><div class="sc" id="sb"></div><p class="key" id="skey"><i></i>was a mystery card</p><div id="sbtn"></div></dialog>
 <dialog id="menu"><h2>Menu</h2><p id="mcode" style="margin:0"></p><button id="msound"></button><button id="mtest">Test sound</button><button id="mstand">Let the computer play this turn</button><button id="mquit">Leave this game</button><button class="go" data-close>Keep playing</button></dialog>
 
 <dialog id="stest"><h2>Sound test</h2><p id="st1" style="margin:0"></p><button class="go" id="sagain">Play it again</button><button id="sno">I heard nothing</button><button id="syes">I heard it</button><p id="sinfo" class="key"></p></dialog>
-<script src="engine.js?v=15"></script>
-<script src="relay.js?v=15"></script>
-<script src="net.js?v=15"></script>
-<script src="sound.js?v=15"></script>
-<script src="birds.js?v=15"></script>
-<script src="app.js?v=15"></script>
+<script src="engine.js?v=16"></script>
+<script src="relay.js?v=16"></script>
+<script src="net.js?v=16"></script>
+<script src="sound.js?v=16"></script>
+<script src="birds.js?v=16"></script>
+<script src="app.js?v=16"></script>
 </body>
 </html>
